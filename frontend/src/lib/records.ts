@@ -95,6 +95,35 @@ export type ExpenseRec = {
   description: string | null;
 };
 
+export type TripStatus = "scheduled" | "in_progress" | "completed" | "cancelled";
+export type TripRec = {
+  id: string;
+  vehicle_id: string;
+  registration: string | null;
+  driver_id: string | null;
+  driver_name: string | null;
+  reference: string | null;
+  origin: string;
+  destination: string;
+  status: TripStatus;
+  planned_departure: string;
+  planned_arrival: string;
+  actual_departure: string | null;
+  actual_arrival: string | null;
+  planned_distance_km: number | null;
+  start_odometer_km: number | null;
+  end_odometer_km: number | null;
+  /** end minus start odometer, when both are recorded */
+  distance_km: number | null;
+  stops: number;
+  delivered: number | null;
+  failed: number | null;
+  notes: string | null;
+};
+
+/** How far back trips are loaded: enough for 90-day trends. */
+export const TRIP_DAYS = 100;
+
 const STALE = 15_000;
 
 export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/auth/me"), staleTime: 300_000, retry: false });
@@ -115,6 +144,13 @@ export const useDrivers = () => useQuery({ queryKey: ["rec", "drivers"], queryFn
 export const useAssignments = () => useQuery({ queryKey: ["rec", "assignments"], queryFn: () => api<AssignmentRec[]>("/assignments?limit=200"), staleTime: STALE });
 export const useFuelLog = () => useQuery({ queryKey: ["rec", "fuel"], queryFn: () => api<FuelRec[]>("/fuel?limit=500"), staleTime: STALE });
 export const useMaintenance = () => useQuery({ queryKey: ["rec", "maintenance"], queryFn: () => api<MaintRec[]>("/maintenance?limit=500"), staleTime: STALE });
+export const useTrips = () =>
+  useQuery({
+    queryKey: ["rec", "trips"],
+    queryFn: () => api<TripRec[]>(`/trips?limit=2000&start=${encodeURIComponent(new Date(Date.now() - TRIP_DAYS * 86_400_000).toISOString())}`),
+    staleTime: STALE,
+    refetchInterval: 60_000,
+  });
 export const useExpenses = () => useQuery({ queryKey: ["rec", "expenses"], queryFn: () => api<ExpenseRec[]>("/expenses?limit=500"), staleTime: STALE });
 
 /** A write to the API. On success every record list (and the fuel summary) reloads, since one change can

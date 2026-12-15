@@ -9,6 +9,7 @@ Multi-tenant fleet management built on top of [Traccar](https://www.traccar.org/
 - **Live fleet map**: MapLibre map that polls the API and moves markers smoothly between GPS fixes. It also has trails, follow mode, a status filter and search.
 - **Dashboard**: overview, live, routes, analytics, fuel, drivers, maintenance and reports pages.
 - **Records (data entry)**: admins and fleet managers add and edit vehicles and drivers, assign drivers to vehicles (with history), and log refuels, maintenance jobs and other expenses. Viewers get read-only access.
+- **Trips**: dispatch plans trips, marks them started and arrived (with odometer and delivered/failed drops), or logs past ones. Routes and Analytics are worked out from these trips.
 - **Team and invitations**: company admins invite staff by email address and role, then send them the one-time link. The invitee picks a password (or uses an existing account) and is signed straight in. Admins can change roles and remove people; removal ends access at once.
 - **Multi-tenancy and RBAC**: every request is scoped to the caller's organisation. A request for another tenant's vehicle or device returns 404.
 - **Auth**: Argon2 password hashing, short-lived access tokens, rotating refresh tokens and login throttling.

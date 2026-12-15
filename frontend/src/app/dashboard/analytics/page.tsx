@@ -1,112 +1,256 @@
 "use client";
+import Link from "next/link";
+import { useMemo, type ReactNode } from "react";
 import { LineChart, C } from "@/components/ops/charts";
-import { BarRow, PageHeader, Panel, SampleBadge, fmtDay, fmtNum } from "@/components/ops/ui";
-import { useOps } from "@/lib/ops/useOps";
+import { BarRow, Empty, PageHeader, Panel, fmtDay, fmtNum } from "@/components/ops/ui";
+import { spendLines, useFleetRecords } from "@/lib/ops/fleetRecords";
+import { deliveryRate, onTimeRate, startOfDay, tripKm } from "@/lib/ops/trips";
+import { money, useOrgCurrency, useTrips, type TripRec } from "@/lib/records";
+
+const DAY = 86_400_000;
+const WEEKS = 12;
+const ON_TIME_TARGET = 92;
+const DELIVERY_TARGET = 98;
+const USE_TARGET = 75;
+
+type Week = { start: Date; end: Date; label: string };
+
+function lastWeeks(n: number): Week[] {
+  const today = startOfDay();
+  const monday = new Date(today.getTime() - ((today.getDay() + 6) % 7) * DAY);
+  return Array.from({ length: n }, (_, i) => {
+    const start = new Date(monday.getTime() - (n - 1 - i) * 7 * DAY);
+    return { start, end: new Date(start.getTime() + 7 * DAY), label: fmtDay(start) };
+  });
+}
+
+/** Trips that finished (arrived) within [start, end). */
+const finishedIn = (trips: TripRec[], start: Date, end: Date) =>
+  trips.filter((t) => t.status === "completed" && t.actual_arrival && new Date(t.actual_arrival) >= start && new Date(t.actual_arrival) < end);
 
 export default function AnalyticsPage() {
-  const ops = useOps();
-  const t = ops.trends;
-  const labels = t.map((p) => fmtDay(p.date));
-  const first = t[0]!;
-  const last = t[t.length - 1]!;
-  const delta = (a: number, b: number, d = 1) => `${b - a >= 0 ? "+" : "−"}${fmtNum(Math.abs(b - a), d)}`;
+  const trips = useTrips();
+  const rec = useFleetRecords();
+  const currency = useOrgCurrency();
+  const all = useMemo(() => trips.data ?? [], [trips.data]);
+  const weeks = useMemo(() => lastWeeks(WEEKS), []);
+  const fleetSize = rec.vehicles.length;
 
-  const distance = new Map<string, number>();
-  for (const trip of ops.trips.filter((x) => x.status !== "Scheduled")) distance.set(trip.registration, (distance.get(trip.registration) ?? 0) + trip.distanceKm);
-  const busiest = [...distance.entries()].sort((a, b) => b[1] - a[1]);
-  const drivers = ops.drivers.slice().sort((a, b) => b.safetyScore - a.safetyScore);
+  const rows = useMemo(() => {
+    const spend = spendLines(rec).filter((l) => l.currency === currency);
+    return weeks.map((w) => {
+      const done = finishedIn(all, w.start, w.end);
+      const ot = onTimeRate(done);
+      const dr = deliveryRate(done);
+      const km = done.reduce((s, t) => s + tripKm(t), 0);
+      // vehicle-days with at least one trip, out of every vehicle on every day of the week (so far)
+      const days = Math.max(1, Math.min(7, Math.ceil((Date.now() - w.start.getTime()) / DAY)));
+      const used = new Set(
+        all
+          .filter((t) => t.actual_departure && new Date(t.actual_departure) >= w.start && new Date(t.actual_departure) < w.end)
+          .map((t) => `${t.vehicle_id}:${new Date(t.actual_departure!).toDateString()}`),
+      ).size;
+      const cost = spend.filter((l) => l.date >= w.start && l.date < w.end).reduce((s, l) => s + l.amount, 0);
+      return {
+        ...w,
+        trips: done.length,
+        onTime: ot.pct,
+        delivery: dr.pct,
+        km,
+        use: fleetSize ? Math.round((used / (fleetSize * days)) * 1000) / 10 : 0,
+        cost,
+        costPerKm: km > 0 && cost > 0 ? cost / km : null,
+      };
+    });
+  }, [all, weeks, rec, currency, fleetSize]);
+
+  const series = (pick: (r: (typeof rows)[number]) => number | null) => {
+    const pts = rows.filter((r) => pick(r) != null);
+    return { labels: pts.map((r) => r.label), values: pts.map((r) => pick(r)!) };
+  };
+  const onTime = series((r) => r.onTime);
+  const delivery = series((r) => r.delivery);
+  const use = series((r) => (r.trips || r.use ? r.use : null));
+  const cpk = series((r) => r.costPerKm);
+  const lastOf = (s: { values: number[] }) => s.values[s.values.length - 1];
+
+  // last 30 days, per driver and per vehicle
+  const since = new Date(Date.now() - 30 * DAY);
+  const recent = finishedIn(all, since, new Date(Date.now() + DAY));
+  const byDriver = [...new Set(recent.filter((t) => t.driver_id).map((t) => t.driver_id!))]
+    .map((id) => {
+      const mine = recent.filter((t) => t.driver_id === id);
+      const r = onTimeRate(mine);
+      return { id, name: mine[0]!.driver_name ?? "Driver", trips: mine.length, pct: r.pct ?? 0, onTime: r.onTime };
+    })
+    .sort((a, b) => b.pct - a.pct || b.trips - a.trips);
+  const byVehicle = [...new Set(recent.map((t) => t.vehicle_id))]
+    .map((id) => {
+      const mine = recent.filter((t) => t.vehicle_id === id);
+      return { id, reg: mine[0]!.registration ?? "?", km: mine.reduce((s, t) => s + tripKm(t), 0), trips: mine.length };
+    })
+    .sort((a, b) => b.km - a.km);
+
+  const nothing = !trips.isLoading && all.filter((t) => t.status === "completed").length === 0;
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
       <PageHeader
         eyebrow="Insight / Analytics"
-        title="Trends over 30 days"
-        sub={`${fmtDay(first.date)} to ${fmtDay(last.date)}. Dashed lines are targets.`}
-        actions={<SampleBadge what="Sample trends" />}
+        title={`Trends over ${WEEKS} weeks`}
+        sub={`Weekly, Monday to Sunday, from ${fmtDay(weeks[0]!.start)}. Worked out from recorded trips and costs; the latest week is still running. Dashed lines are targets; weeks with nothing to measure are left out.`}
       />
 
+      {nothing && (
+        <Panel>
+          <Empty>
+            No finished trips yet. Trends appear once trips are recorded on the{" "}
+            <Link href="/dashboard/routes" className="font-semibold text-ops-blue hover:underline">
+              Routes
+            </Link>{" "}
+            page or in{" "}
+            <Link href="/dashboard/records?tab=trips" className="font-semibold text-ops-blue hover:underline">
+              Records
+            </Link>
+            .
+          </Empty>
+        </Panel>
+      )}
+
       <div className="grid gap-5 xl:grid-cols-2">
-        <Panel eyebrow="Service" title={`On-time ${last.onTime}% (${delta(first.onTime, last.onTime)} pts) · delivery ${last.deliverySuccess}%`}>
-          <LineChart
-            ariaLabel="On-time arrivals and delivery success, percent per day, with the 92% on-time target"
-            labels={labels}
-            series={[
-              { name: "On time", color: C.blue, values: t.map((p) => p.onTime) },
-              { name: "Delivery success", color: C.green, values: t.map((p) => p.deliverySuccess) },
-            ]}
-            target={{ value: ops.kpis.onTime.target, label: `On-time target ${ops.kpis.onTime.target}%` }}
-            format={(v) => `${v.toFixed(0)}%`}
-            yMin={80}
-            yMax={100}
-          />
-          <Legend items={[["On time", C.blue], ["Delivery success", C.green]]} />
-        </Panel>
-        <Panel eyebrow="Asset use" title={`Utilization ${last.utilization}% (${delta(first.utilization, last.utilization)} pts) · availability ${last.availability}%`}>
-          <LineChart
-            ariaLabel="Fleet utilization and availability, percent per day, with the 75% utilization target"
-            labels={labels}
-            series={[
-              { name: "Utilization", color: C.blue, values: t.map((p) => p.utilization) },
-              { name: "Availability", color: C.grey, values: t.map((p) => p.availability) },
-            ]}
-            target={{ value: ops.kpis.utilization.target, label: `Utilization target ${ops.kpis.utilization.target}%` }}
-            format={(v) => `${v.toFixed(0)}%`}
-            yMin={50}
-            yMax={100}
-          />
-          <Legend items={[["Utilization", C.blue], ["Availability", C.grey]]} />
-        </Panel>
-        <Panel eyebrow="Cost" title={`Operating cost $${last.costPerKm.toFixed(2)}/km (${delta(first.costPerKm, last.costPerKm, 2)})`}>
-          <LineChart
-            ariaLabel="Operating cost per km per day, with target"
-            labels={labels}
-            series={[{ name: "Cost per km", color: C.blue, values: t.map((p) => p.costPerKm) }]}
-            target={{ value: ops.kpis.costPerKm.target, label: `Target $${ops.kpis.costPerKm.target.toFixed(2)}` }}
-            format={(v) => `$${v.toFixed(2)}`}
-          />
-        </Panel>
-        <Panel eyebrow="Energy" title={`Idle share ${last.idlePct}% of engine time (${delta(first.idlePct, last.idlePct)} pts)`}>
-          <LineChart
-            ariaLabel="Share of engine-on time spent idling per day, with target"
-            labels={labels}
-            series={[{ name: "Idle share", color: C.amber, values: t.map((p) => p.idlePct) }]}
-            target={{ value: ops.kpis.idle.target, label: `Target ≤ ${ops.kpis.idle.target}%` }}
-            format={(v) => `${v.toFixed(0)}%`}
-            yMin={0}
-          />
-        </Panel>
+        <Trend
+          eyebrow="Service"
+          title={onTime.values.length ? `On-time arrivals ${lastOf(onTime)}% in the latest week` : "On-time arrivals"}
+          empty="Needs finished trips in at least two weeks."
+          s={onTime}
+          color={C.blue}
+          name="On time"
+          target={ON_TIME_TARGET}
+          fmt={(v) => `${v.toFixed(0)}%`}
+          yMax={100}
+        />
+        <Trend
+          eyebrow="Deliveries"
+          title={delivery.values.length ? `Delivery success ${lastOf(delivery)}%` : "Delivery success"}
+          empty="Needs trips with delivered or failed drops recorded in at least two weeks."
+          s={delivery}
+          color={C.green}
+          name="Delivered"
+          target={DELIVERY_TARGET}
+          fmt={(v) => `${v.toFixed(0)}%`}
+          yMax={100}
+        />
+        <Trend
+          eyebrow="Asset use"
+          title={use.values.length ? `Vehicles in use ${lastOf(use)}% of days` : "Vehicles in use"}
+          sub={`Share of vehicle-days with at least one trip, across ${fleetSize} vehicles.`}
+          empty="Needs trips in at least two weeks."
+          s={use}
+          color={C.blue}
+          name="In use"
+          target={USE_TARGET}
+          fmt={(v) => `${v.toFixed(0)}%`}
+          yMin={0}
+          yMax={100}
+        />
+        <Trend
+          eyebrow="Cost"
+          title={cpk.values.length ? `${money(lastOf(cpk)!, currency)} per km` : "Cost per km"}
+          sub={`Refuels, maintenance and expenses in ${currency}, over the distance of finished trips that week.`}
+          empty="Needs costs and finished trips in the same week, in at least two weeks."
+          s={cpk}
+          color={C.amber}
+          name="Cost per km"
+          fmt={(v) => v.toFixed(2)}
+          yMin={0}
+        />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-2">
-        <Panel eyebrow="Drivers" title="Safety score ranking" sub="Out of 100. Target 85.">
-          <div className="space-y-3">
-            {drivers.map((d) => (
-              <BarRow key={d.id} label={d.name} value={d.safetyScore} max={100} refValue={85} valueText={String(d.safetyScore)} tone={d.safetyScore >= 85 ? "good" : d.safetyScore >= 80 ? "watch" : "bad"} />
-            ))}
-          </div>
+        <Panel eyebrow="Drivers, last 30 days" title="On-time arrivals by driver" sub={`Target ${ON_TIME_TARGET}%. Trips without a driver are left out.`}>
+          {byDriver.length === 0 ? (
+            <Empty>No finished trips with a driver in the last 30 days.</Empty>
+          ) : (
+            <div className="space-y-3">
+              {byDriver.map((d) => (
+                <BarRow
+                  key={d.id}
+                  label={d.name}
+                  sub={`${d.onTime} of ${d.trips} trip${d.trips === 1 ? "" : "s"} on time`}
+                  value={d.pct}
+                  max={100}
+                  refValue={ON_TIME_TARGET}
+                  valueText={`${d.pct}%`}
+                  tone={d.pct >= ON_TIME_TARGET ? "good" : d.pct >= ON_TIME_TARGET - 7 ? "watch" : "bad"}
+                />
+              ))}
+            </div>
+          )}
         </Panel>
-        <Panel eyebrow="Vehicles" title="Distance driven today" sub="Trips under way or completed.">
-          <div className="space-y-3">
-            {busiest.map(([reg, km]) => (
-              <BarRow key={reg} label={<span className="tnum">{reg}</span>} value={km} max={busiest[0]?.[1] ?? 1} valueText={`${fmtNum(km)} km`} />
-            ))}
-            {busiest.length === 0 && <p className="text-[13px] text-ops-muted">No trips under way yet today.</p>}
-          </div>
+        <Panel eyebrow="Vehicles, last 30 days" title="Distance on finished trips" sub="Odometer difference where both readings were taken, otherwise the planned distance.">
+          {byVehicle.length === 0 ? (
+            <Empty>No finished trips in the last 30 days.</Empty>
+          ) : (
+            <div className="space-y-3">
+              {byVehicle.map((v) => (
+                <BarRow
+                  key={v.id}
+                  label={<span className="tnum">{v.reg}</span>}
+                  sub={`${v.trips} trip${v.trips === 1 ? "" : "s"}`}
+                  value={v.km}
+                  max={byVehicle[0]!.km || 1}
+                  valueText={`${fmtNum(v.km)} km`}
+                />
+              ))}
+            </div>
+          )}
         </Panel>
       </div>
     </div>
   );
 }
 
-function Legend({ items }: { items: [string, string][] }) {
+function Trend({
+  eyebrow,
+  title,
+  sub,
+  empty,
+  s,
+  color,
+  name,
+  target,
+  fmt,
+  yMin,
+  yMax,
+}: {
+  eyebrow: string;
+  title: string;
+  sub?: ReactNode;
+  empty: string;
+  s: { labels: string[]; values: number[] };
+  color: string;
+  name: string;
+  target?: number;
+  fmt: (v: number) => string;
+  yMin?: number;
+  yMax?: number;
+}) {
+  const lo = yMin ?? (target != null ? Math.max(0, Math.floor((Math.min(target, ...s.values) - 10) / 10) * 10) : undefined);
   return (
-    <ul className="mt-2 flex flex-wrap gap-4 text-[12px] text-ops-ink2">
-      {items.map(([l, c]) => (
-        <li key={l} className="flex items-center gap-1.5">
-          <span className="h-[3px] w-4 rounded" style={{ background: c }} aria-hidden />
-          {l}
-        </li>
-      ))}
-    </ul>
+    <Panel eyebrow={eyebrow} title={title} sub={sub}>
+      {s.values.length < 2 ? (
+        <Empty>{empty}</Empty>
+      ) : (
+        <LineChart
+          ariaLabel={`${name} per week (labelled by the Monday it starts)${target != null ? `, with the ${fmt(target)} target` : ""}`}
+          labels={s.labels}
+          series={[{ name, color, values: s.values }]}
+          target={target != null ? { value: target, label: `Target ${fmt(target)}` } : undefined}
+          format={fmt}
+          yMin={lo}
+          yMax={yMax}
+        />
+      )}
+    </Panel>
   );
 }

@@ -13,6 +13,8 @@ import {
 } from "./icons";
 import { setOpsTheme, useOpsTheme } from "@/lib/ops/theme";
 import { fleetExceptions, useFleetRecords } from "@/lib/ops/fleetRecords";
+import { tripView } from "@/lib/ops/trips";
+import { useTrips } from "@/lib/records";
 
 type NavItem = { href: string; label: string; icon: (p: { size?: number }) => ReactElement; badge?: number; badgeTone?: "amber" | "coral" };
 
@@ -262,7 +264,6 @@ const TITLES: Record<string, string> = {
 
 export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? NAV_BASE;
-  const ops = useOps();
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/auth/me"), staleTime: 300_000, retry: false });
   const [drawer, setDrawer] = useState(false);
 
@@ -270,7 +271,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const workshopOrDue = rec.workshopOrOverdue;
   const live = useLiveFleet();
   const highOpen = useMemo(() => fleetExceptions(rec, live.data ?? []).filter((e) => e.severity === "High").length, [rec, live.data]);
-  const delayed = ops.trips.filter((t) => t.status === "In progress" && t.delayMin > 10).length;
+  const trips = useTrips();
+  // trips under way past their arrival time, or not yet left past their departure time
+  const delayed = (trips.data ?? []).filter((t) => (t.status === "in_progress" || t.status === "scheduled") && tripView(t).group === "Delayed").length;
   const nonCompliant = rec.nonCompliant;
 
   const nav: NavItem[] = [

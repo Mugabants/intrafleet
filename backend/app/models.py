@@ -225,6 +225,33 @@ class Expense(UUIDPk, Stamped, Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+class Trip(UUIDPk, Stamped, Base):
+    """A planned or driven journey. Planned times are what dispatch promised; actual times and odometer
+    readings are filled in when the trip starts and ends."""
+    __tablename__ = "trips"
+    __table_args__ = (Index("ix_trip_org_departure", "organization_id", "planned_departure"),
+                      Index("ix_trip_org_vehicle_status", "organization_id", "vehicle_id", "status"))
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"), index=True)
+    vehicle_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("vehicles.id"))
+    driver_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("drivers.id"), nullable=True)
+    reference: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    origin: Mapped[str] = mapped_column(String(160))
+    destination: Mapped[str] = mapped_column(String(160))
+    status: Mapped[str] = mapped_column(String(20), default="scheduled")  # scheduled|in_progress|completed|cancelled
+    planned_departure: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    planned_arrival: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    actual_departure: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    actual_arrival: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    planned_distance_km: Mapped[float | None] = mapped_column(Numeric(9, 1), nullable=True)
+    start_odometer_km: Mapped[float | None] = mapped_column(Numeric(10, 1), nullable=True)
+    end_odometer_km: Mapped[float | None] = mapped_column(Numeric(10, 1), nullable=True)
+    stops: Mapped[int] = mapped_column(Integer, default=0)
+    delivered: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    failed: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+
 class Invitation(UUIDPk, Stamped, Base):
     """A single-use link that lets someone join an organization. Only a hash of the token is stored,
     so the link itself can't be read back from the database."""

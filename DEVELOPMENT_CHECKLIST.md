@@ -23,6 +23,8 @@ Legend: ✅ implemented and verified · 🟡 written, NOT executed · ⬜ not st
 - ✅ UI: `/dashboard/records` with Vehicles, Drivers, Fuel, Maintenance and Expenses tabs. Typechecked and exercised in the browser against the demo data
 - ✅ Drivers, Maintenance and Fuel pages, sidebar badges, search and the live map's driver name now read these records. Fuel idle exposure stays sample (needs tracker ignition data)
 - ✅ Overview and Reports read records too: KPIs, a needs-attention list (overdue services, expired or expiring licences and insurance, silent trackers), spend by month and category per currency, CSV export. The header bell counts urgent items. Analytics and Routes still use `demoOps` (need trip data and telematics events)
+- ✅ Trips: plan, start, mark arrived (time, odometer, delivered/failed drops), cancel, or log past trips (Records → Trips and the Routes page). Routes shows the day's board and 30-day on-time trend; Analytics shows weekly on-time, delivery success, vehicles in use and cost per km, plus on-time by driver and distance by vehicle. Demo seed adds 12 weeks of trips
+- ⬜ Idle time, harsh driving and speeding need tracker events (Traccar) and are not shown yet
 - ✅ Team page and user invitations: admins invite staff with a one-time link (7 days), change roles and remove members; the invitee sets a password or joins with an existing account
 - ⬜ Email delivery for invitations (links are copied and sent by hand for now)
 - ⬜ Switching organisation for people who belong to more than one (login uses their first membership)
