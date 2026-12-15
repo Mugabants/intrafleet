@@ -12,7 +12,7 @@ import {
   IconEdit, IconMoon, IconTeam, IconReport, IconRoute, IconSearch, IconSun, IconTruck, IconWrench,
 } from "./icons";
 import { setOpsTheme, useOpsTheme } from "@/lib/ops/theme";
-import { useFleetRecords } from "@/lib/ops/fleetRecords";
+import { fleetExceptions, useFleetRecords } from "@/lib/ops/fleetRecords";
 
 type NavItem = { href: string; label: string; icon: (p: { size?: number }) => ReactElement; badge?: number; badgeTone?: "amber" | "coral" };
 
@@ -268,7 +268,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   const rec = useFleetRecords();
   const workshopOrDue = rec.workshopOrOverdue;
-  const highOpen = ops.alerts.filter((a) => a.severity === "High" && a.status !== "Resolved").length;
+  const live = useLiveFleet();
+  const highOpen = useMemo(() => fleetExceptions(rec, live.data ?? []).filter((e) => e.severity === "High").length, [rec, live.data]);
   const delayed = ops.trips.filter((t) => t.status === "In progress" && t.delayMin > 10).length;
   const nonCompliant = rec.nonCompliant;
 
@@ -324,7 +325,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </div>
           <LiveState />
           <ThemeToggle />
-          <Link href={`${NAV_BASE}/reports#alerts`} className="relative grid h-10 w-10 shrink-0 place-items-center rounded-md border border-ops-line text-ops-ink2 hover:bg-ops-canvas" aria-label={`${highOpen} high alerts`}>
+          <Link href={`${NAV_BASE}/reports#exceptions`} className="relative grid h-10 w-10 shrink-0 place-items-center rounded-md border border-ops-line text-ops-ink2 hover:bg-ops-canvas" aria-label={`${highOpen} urgent item${highOpen === 1 ? "" : "s"}`}>
             <IconBell size={18} />
             {highOpen > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-ops-coral ring-2 ring-ops-panel" aria-hidden />}
           </Link>

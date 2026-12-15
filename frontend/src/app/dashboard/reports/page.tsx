@@ -1,69 +1,99 @@
 "use client";
-import { useState } from "react";
-import { LineChart, C } from "@/components/ops/charts";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { BarChart, C } from "@/components/ops/charts";
 import { IconDownload, IconReport } from "@/components/ops/icons";
-import { BarRow, Button, PageHeader, Panel, Pill, SampleBadge, Segmented, Table, Td, fmtDate, fmtDay, fmtTime, fmtUsd } from "@/components/ops/ui";
+import { BarRow, Button, Empty, PageHeader, Panel, Pill, Segmented, Table, Td, fmtDate } from "@/components/ops/ui";
 import type { Kpi } from "@/lib/ops/demoOps";
 import { STATUS_TEXT, attainment, fmtValue, kpiStatus, reading, targetText } from "@/lib/ops/kpi";
-import { useOps } from "@/lib/ops/useOps";
+import { fleetExceptions, fleetKpis, spendByCurrency, spendLines, startOfMonth, useFleetRecords } from "@/lib/ops/fleetRecords";
+import { useLiveFleet } from "@/lib/ops/useOps";
+import { money, useOrgCurrency } from "@/lib/records";
 
-const SEVERITIES = ["All", "High", "Low"] as const;
+const SEVERITIES = ["All", "Urgent", "Watch"] as const;
 type Sev = (typeof SEVERITIES)[number];
+const PERIODS = ["This month", "Last month", "Last 90 days"] as const;
+type Period = (typeof PERIODS)[number];
+const MONTHS = 6;
 
 function csvCell(v: string) {
   return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
 
+function download(name: string, rows: string[][]) {
+  const blob = new Blob([rows.map((r) => r.map(csvCell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
 export default function ReportsPage() {
-  const ops = useOps();
+  const rec = useFleetRecords();
+  const live = useLiveFleet();
+  const orgCurrency = useOrgCurrency();
   const [sev, setSev] = useState<Sev>("All");
-  const k = ops.kpis;
+  const [period, setPeriod] = useState<Period>("This month");
+  const today = new Date();
+
+  const k = fleetKpis(rec);
   const readings: { group: string; k: Kpi }[] = [
-    { group: "Operations", k: k.onTime },
-    { group: "Operations", k: k.deliverySuccess },
-    { group: "Operations", k: k.utilization },
     { group: "Maintenance", k: k.availability },
-    { group: "Maintenance", k: k.downtime },
-    { group: "Fuel & energy", k: k.idle },
-    { group: "Fuel & energy", k: k.costPerKm },
-    { group: "Drivers", k: k.compliance },
-    { group: "Finance", k: k.budget },
-    { group: "Safety", k: k.highAlerts },
+    { group: "Maintenance", k: k.onSchedule },
+    { group: "Drivers", k: k.licences },
+    { group: "Drivers", k: k.assigned },
+    { group: "Compliance", k: k.documents },
+    { group: "Fuel", k: k.fuel },
   ];
 
-  const exportCsv = () => {
-    const rows = [
-      ["Area", "Metric", "Actual", "Target", "Reading", "Status"],
+  const exceptions = useMemo(() => fleetExceptions(rec, live.data ?? []), [rec, live.data]);
+  const urgent = exceptions.filter((e) => e.severity === "High");
+  const shown = exceptions.filter((e) => sev === "All" || (sev === "Urgent") === (e.severity === "High"));
+
+  const lines = useMemo(() => spendLines(rec), [rec]);
+  const [from, to] =
+    period === "This month"
+      ? [startOfMonth(today), null]
+      : period === "Last month"
+        ? [startOfMonth(today, 1), startOfMonth(today)]
+        : [new Date(today.getFullYear(), today.getMonth(), today.getDate() - 89), null];
+  const inPeriod = lines.filter((l) => l.date >= from && (!to || l.date < to));
+  const spend = spendByCurrency(inPeriod);
+
+  // monthly totals in the organisation's currency; other currencies are never converted
+  const monthly = Array.from({ length: MONTHS }, (_, i) => {
+    const start = startOfMonth(today, MONTHS - 1 - i);
+    const end = startOfMonth(today, MONTHS - 2 - i);
+    const total = lines.filter((l) => l.currency === orgCurrency && l.date >= start && l.date < end).reduce((s, l) => s + l.amount, 0);
+    return { label: start.toLocaleDateString("en-GB", { month: "short" }), total: Math.round(total) };
+  });
+  const otherCurrencies = [...new Set(lines.map((l) => l.currency))].filter((c) => c !== orgCurrency);
+
+  const stamp = today.toISOString().slice(0, 10);
+  const exportCsv = () =>
+    download(`intrafleet-report-${stamp}.csv`, [
+      ["Area", "Metric", "Actual", "Target", "Reading", "Status", "Note"],
       ...readings.map(({ group, k }) => {
         const r = reading(k);
-        return [group, k.label, fmtValue(k, k.actual), targetText(k), `${r.value}${r.suffix}`, STATUS_TEXT[kpiStatus(k)]];
+        return [group, k.label, fmtValue(k, k.actual), targetText(k), `${r.value}${r.suffix}`, STATUS_TEXT[kpiStatus(k)], k.note ?? ""];
       }),
-    ];
-    const blob = new Blob([rows.map((r) => r.map(csvCell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `intrafleet-readings-${ops.now.toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
-
-  const alerts = ops.alerts.filter((a) => sev === "All" || a.severity === sev);
-  const high = ops.alerts.filter((a) => a.severity === "High");
-  const low = ops.alerts.filter((a) => a.severity === "Low");
-  const completed = ops.trips.filter((t) => t.status === "Completed");
-  const delivered = completed.reduce((s, t) => s + t.delivered, 0);
-  const failed = completed.reduce((s, t) => s + t.failed, 0);
-  const maxExp = Math.max(...ops.expenses.map((e) => Math.max(e.actual, e.budget)));
+      [],
+      [`Spend, ${period.toLowerCase()}`, "Category", "Amount", "Currency"],
+      ...spend.flatMap((c) => c.categories.map((x) => ["", x.category, x.amount.toFixed(2), c.currency])),
+      [],
+      ["Needs attention", "Item", "Vehicle or driver", "Detail"],
+      ...exceptions.map((e) => [e.severity === "High" ? "Urgent" : "Watch", e.kind, e.subject, e.detail]),
+    ]);
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
       <PageHeader
-        eyebrow="Reporting / Daily report"
+        eyebrow="Reporting"
         title="Operations report"
-        sub={`${fmtDate(ops.now)}. Every reading is a percentage, shown with its actual value and target.`}
+        sub={`${fmtDate(today)}. Worked out from the vehicles, drivers, refuels, maintenance and expenses your team records.`}
         actions={
           <>
-            <SampleBadge what="Sample figures" />
             <Button icon={<IconReport size={16} />} onClick={() => window.print()}>
               Print
             </Button>
@@ -94,7 +124,7 @@ export default function ReportsPage() {
                     {r.suffix === "%" ? "%" : <span className="ml-1 text-[12px] font-medium text-ops-muted">{r.suffix}</span>}
                   </span>
                 </Td>
-                <Td>
+                <Td className="relative">
                   <Pill tone={s}>{STATUS_TEXT[s]}</Pill>
                   <span className="sr-only">, {Math.round(attainment(k) * 100)}% of target</span>
                 </Td>
@@ -105,59 +135,84 @@ export default function ReportsPage() {
       </Panel>
 
       <div className="grid gap-5 xl:grid-cols-2">
-        <Panel eyebrow="Delivery success" title={`${k.deliverySuccess.actual}% today · target ≥ ${k.deliverySuccess.target}%`} sub={`${delivered} drops delivered, ${failed} failed on completed trips.`}>
-          <LineChart
-            ariaLabel="Delivery success percentage per day for 30 days, with the 98% target"
-            labels={ops.trends.map((p) => fmtDay(p.date))}
-            series={[{ name: "Delivery success", color: C.green, values: ops.trends.map((p) => p.deliverySuccess) }]}
-            target={{ value: k.deliverySuccess.target, label: `Target ${k.deliverySuccess.target}%` }}
-            format={(v) => `${v.toFixed(0)}%`}
-            yMin={90}
-            yMax={100}
-          />
+        <Panel
+          eyebrow={`Spend per month, ${orgCurrency}`}
+          title={`${money(monthly.reduce((s, m) => s + m.total, 0), orgCurrency)} over ${MONTHS} months`}
+          sub={otherCurrencies.length ? `Costs in ${otherCurrencies.join(", ")} are listed in the breakdown, not converted.` : "Refuels, maintenance and expenses together."}
+        >
+          {monthly.every((m) => m.total === 0) ? (
+            <Empty>No costs recorded in {orgCurrency} yet.</Empty>
+          ) : (
+            <BarChart
+              ariaLabel={`Total spend in ${orgCurrency} for each of the last ${MONTHS} months`}
+              labels={monthly.map((m) => m.label)}
+              values={monthly.map((m) => m.total)}
+              color={C.blue}
+              format={(v) => (v >= 1000 ? `${(v / 1000).toLocaleString("en-US", { maximumFractionDigits: 1 })}k` : v.toLocaleString("en-US"))}
+            />
+          )}
         </Panel>
 
-        <Panel id="expenses" eyebrow="Expenses, month to date" title={`${fmtUsd(ops.expensesTotal)} spent · budget ${fmtUsd(ops.budgetTotal)} (${k.budget.actual}%)`} sub="Bars show spend; the mark on each bar is the budget to date.">
-          <div className="space-y-3.5">
-            {ops.expenses.map((e) => (
-              <BarRow
-                key={e.category}
-                label={e.category}
-                value={e.actual}
-                max={maxExp * 1.08}
-                refValue={e.budget}
-                valueText={`${fmtUsd(e.actual)} · ${Math.round((e.actual / Math.max(e.budget, 1)) * 100)}%`}
-                tone={e.actual <= e.budget ? "good" : e.actual <= e.budget * 1.05 ? "watch" : "bad"}
-              />
-            ))}
-          </div>
+        <Panel
+          id="spend"
+          eyebrow="Spend breakdown"
+          title={spend.length ? spend.map((c) => money(c.total, c.currency)).join(" · ") : "Nothing recorded"}
+          sub="By category. Each currency is kept separate."
+          actions={<Segmented label="Period" value={period} options={PERIODS} onChange={setPeriod} />}
+        >
+          {spend.length === 0 ? (
+            <Empty>No costs recorded for {period.toLowerCase()}.</Empty>
+          ) : (
+            <div className="space-y-5">
+              {spend.map((c) => (
+                <div key={c.currency} className="space-y-3.5">
+                  {spend.length > 1 && <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ops-faint">{c.currency}</p>}
+                  {c.categories.map((x) => (
+                    <BarRow
+                      key={x.category}
+                      label={x.category}
+                      value={x.amount}
+                      max={c.categories[0]!.amount * 1.08}
+                      valueText={`${money(x.amount, c.currency)} · ${Math.round((x.amount / c.total) * 100)}%`}
+                      tone="info"
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
         </Panel>
       </div>
 
       <Panel
-        id="alerts"
-        eyebrow="Alerts, last 24 hours"
-        title={`${high.length} high · ${low.length} low`}
-        sub="High: needs action now (speeding, geofence, tracker offline, overdue service). Low: watch and coach (harsh driving, idling, documents expiring)."
+        id="exceptions"
+        eyebrow="Needs attention"
+        title={`${urgent.length} urgent · ${exceptions.length - urgent.length} to watch`}
+        sub="Urgent: overdue services, expired licences or insurance, trackers silent for over an hour. Watch: things due within 30 days, vehicles in the workshop, missing dates."
         actions={<Segmented label="Severity" value={sev} options={SEVERITIES} onChange={setSev} />}
         flush
       >
-        <Table head={["Time", "Severity", "Event", "Vehicle", "Detail", "Status"]} minWidth={800}>
-          {alerts.map((a) => (
-            <tr key={a.id}>
-              <Td mono>{fmtTime(a.time)}</Td>
-              <Td>
-                <Pill tone={a.severity === "High" ? "bad" : "watch"}>{a.severity}</Pill>
-              </Td>
-              <Td className="font-semibold text-ops-ink">{a.type}</Td>
-              <Td mono>{a.registration}</Td>
-              <Td wrap className="text-ops-ink2">{a.detail}</Td>
-              <Td>
-                <Pill tone={a.status === "Open" ? "bad" : a.status === "Acknowledged" ? "info" : "neutral"}>{a.status}</Pill>
-              </Td>
-            </tr>
-          ))}
-        </Table>
+        {shown.length === 0 ? (
+          <Empty>{rec.loading ? "Checking records…" : "Nothing in this list."}</Empty>
+        ) : (
+          <Table head={["Severity", "Item", "Vehicle or driver", "Detail", ""]} minWidth={760}>
+            {shown.map((e) => (
+              <tr key={e.id}>
+                <Td>
+                  <Pill tone={e.severity === "High" ? "bad" : "watch"}>{e.severity === "High" ? "Urgent" : "Watch"}</Pill>
+                </Td>
+                <Td className="font-semibold text-ops-ink">{e.kind}</Td>
+                <Td>{e.subject}</Td>
+                <Td wrap className="text-ops-ink2">{e.detail}</Td>
+                <Td className="text-right">
+                  <Link href={e.href} className="text-[12.5px] font-semibold text-ops-blue hover:text-ops-blue2">
+                    Open
+                  </Link>
+                </Td>
+              </tr>
+            ))}
+          </Table>
+        )}
       </Panel>
     </div>
   );

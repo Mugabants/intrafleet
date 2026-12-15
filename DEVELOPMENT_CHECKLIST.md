@@ -21,7 +21,8 @@ Legend: ✅ implemented and verified · 🟡 written, NOT executed · ⬜ not st
 ## Records / admin data entry (added 2026-12-15)
 - ✅ API: drivers CRUD, vehicle edit, driver-to-vehicle assignment with history (one vehicle per driver), fuel log list/edit/delete, maintenance log (workshop status syncs the vehicle), other expenses. Tenant-scoped, role-checked (viewer read-only; tracker changes admin-only), audited. 10 integration tests in `backend/tests/integration/test_records.py`
 - ✅ UI: `/dashboard/records` with Vehicles, Drivers, Fuel, Maintenance and Expenses tabs. Typechecked and exercised in the browser against the demo data
-- ✅ Drivers, Maintenance and Fuel pages, sidebar badges, search and the live map's driver name now read these records. Fuel idle exposure stays sample (needs tracker ignition data); Overview, Reports, Analytics and Routes still use `demoOps`
+- ✅ Drivers, Maintenance and Fuel pages, sidebar badges, search and the live map's driver name now read these records. Fuel idle exposure stays sample (needs tracker ignition data)
+- ✅ Overview and Reports read records too: KPIs, a needs-attention list (overdue services, expired or expiring licences and insurance, silent trackers), spend by month and category per currency, CSV export. The header bell counts urgent items. Analytics and Routes still use `demoOps` (need trip data and telematics events)
 - ✅ Team page and user invitations: admins invite staff with a one-time link (7 days), change roles and remove members; the invitee sets a password or joins with an existing account
 - ⬜ Email delivery for invitations (links are copied and sent by hand for now)
 - ⬜ Switching organisation for people who belong to more than one (login uses their first membership)
