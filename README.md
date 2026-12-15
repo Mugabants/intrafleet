@@ -1,32 +1,122 @@
-# Intrafleet Tech
+# Intrafleet
 
-Multi-tenant fleet management on top of Traccar. **Early vertical slice — see DEVELOPMENT_CHECKLIST.md for exactly what is and isn't verified.**
+Multi-tenant fleet management built on top of [Traccar](https://www.traccar.org/). Intrafleet adds organisations, users and roles, a live map, fuel and driver analytics, and an operations dashboard over a Traccar GPS server, so several companies can share one deployment without seeing each other's vehicles.
 
-## Local setup (Windows PowerShell)
+> **Status: early vertical slice.** Some parts are tested and some are written but not yet run. [DEVELOPMENT_CHECKLIST.md](DEVELOPMENT_CHECKLIST.md) lists exactly what is verified.
+
+## Features
+
+- **Live fleet map**: MapLibre map that polls the API and moves markers smoothly between GPS fixes. It also has trails, follow mode, a status filter and search.
+- **Dashboard**: overview, live, routes, analytics, fuel, drivers, maintenance and reports pages.
+- **Multi-tenancy and RBAC**: every request is scoped to the caller's organisation. A request for another tenant's vehicle or device returns 404.
+- **Auth**: Argon2 password hashing, short-lived access tokens, rotating refresh tokens and login throttling.
+- **Analytics engine**: average speed, utilisation, fuel efficiency and cost per km, anomaly gating, an explainable driver score and route adherence.
+- **Honest data**: when inputs are missing, metrics show "Unavailable" instead of zero. Fuel records are tagged `measured`, `estimated` or `purchased`. Demo data is flagged and labelled in the UI.
+- **Teltonika trackers**: Traccar listens on port 5027 (TCP/UDP). There is a script to register a tracker against an organisation.
+- **Demo mode**: a simulated fleet, so you can try the app without hardware.
+
+## Tech stack
+
+| Layer | Tech |
+| --- | --- |
+| Frontend | Next.js 15 (App Router), React 19, TypeScript, Tailwind, TanStack Query, Zustand, MapLibre GL, ECharts |
+| Backend | FastAPI, SQLAlchemy 2, Pydantic 2, Alembic, PyJWT, Argon2, httpx |
+| Data | PostgreSQL 16 (SQLite for local dev) |
+| GPS engine | Traccar 6 |
+| Deployment | Docker Compose, Caddy (HTTPS) |
+
+## Getting started (Windows PowerShell)
+
+Prerequisites: Docker Desktop, Python 3.11+ and Node.js 20+.
+
 ```powershell
 Copy-Item .env.example .env
-# in .env: set SECRET_KEY and TRACCAR_DB_PASSWORD
+# Edit .env and set SECRET_KEY and TRACCAR_DB_PASSWORD, e.g.:
 #   python -c "import secrets; print(secrets.token_hex(32))"
-docker compose up -d db traccar        # Postgres + Traccar (GPS server) on http://localhost:8082
+docker compose up -d db traccar        # Postgres + Traccar (admin site on http://localhost:8082)
+```
 
-# backend
+Backend:
+
+```powershell
 cd backend
 python -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python -m pytest tests/unit            # pure logic (no DB needed)
-python -m pytest tests/integration     # needs deps
-uvicorn app.main:app --reload          # http://localhost:8000/docs
-
-# frontend (new terminal)
-cd frontend; npm install; npm run dev  # http://localhost:3000
+python -m pytest tests/unit            # pure logic, no database needed
+python -m pytest tests/integration
+uvicorn app.main:app --reload          # API docs at http://localhost:8000/docs
 ```
 
-- **Real trackers:** `docs/TRACKERS.md` (Teltonika setup, port forwarding, `scripts/add_tracker.py`).
-- **Demo fleet instead:** `DEMO_MODE=true` in `backend/.env`, then `python seed_demo.py`.
-- **Server deployment:** `docs/DEPLOY.md`.
+Frontend (in a new terminal):
 
-## Layout
-`backend/app/{core,analytics,traccar,api}` · `frontend/src/app` · `docs/ARCHITECTURE.md`
+```powershell
+cd frontend
+npm install
+npm run dev                            # http://localhost:3000
+```
 
-## Security notes
-Traccar credentials are server-side only. Tenant scoping is enforced in `api/deps.py`; unknown/foreign ids return 404. Set `ENVIRONMENT=production` and a real `SECRET_KEY` (the app refuses to start otherwise).
+### Demo fleet
+
+To use simulated vehicles instead of real trackers, set `DEMO_MODE=true` in `backend/.env`, then run:
+
+```powershell
+python seed_demo.py
+```
+
+### Real trackers
+
+See [docs/TRACKERS.md](docs/TRACKERS.md) for Teltonika setup, port forwarding and `scripts/add_tracker.py`.
+
+## Running everything in Docker
+
+```powershell
+docker compose up -d --build
+```
+
+This starts Postgres, Traccar, the API (`localhost:8000`) and the website (`localhost:3000`). For a production server with HTTPS, follow [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## Project layout
+
+```
+backend/
+  app/
+    api/          routes and tenant/RBAC dependencies
+    analytics/    metrics engine
+    core/         config, security, unit conversion
+    traccar/      Traccar REST client and data normalisation
+  scripts/        add_tracker.py, build_demo_routes.py
+  tests/          unit and integration tests
+frontend/
+  src/app/        landing, login and dashboard pages
+  src/components/ map, charts and UI shell
+  src/lib/        API client, demo data, KPI helpers
+deploy/           production compose override, Caddyfile, Traccar DB init
+docs/             ARCHITECTURE.md, DEPLOY.md, TRACKERS.md
+```
+
+## Configuration
+
+All settings live in `.env`; see [.env.example](.env.example) for the full list. The important ones:
+
+| Variable | Purpose |
+| --- | --- |
+| `SECRET_KEY` | Signs JWTs. In production the app refuses to start without a real value. |
+| `ENVIRONMENT` | `development` or `production` |
+| `DEMO_MODE` | `true` for the simulated fleet, `false` for real trackers |
+| `POSTGRES_PASSWORD`, `TRACCAR_DB_PASSWORD` | Database passwords |
+| `TRACCAR_BASE_URL`, `TRACCAR_TOKEN` | Backend access to the Traccar API (server-side only) |
+| `APP_DOMAIN` | Production domain used by Caddy |
+| `NEXT_PUBLIC_MAP_STYLE` | Optional MapLibre style URL (default: Carto Dark Matter) |
+
+## Security
+
+- Traccar credentials stay on the server; the browser only talks to the FastAPI backend.
+- Tenant scoping is enforced in `backend/app/api/deps.py`. Unknown or foreign IDs return 404.
+- Never commit `.env`. It is in `.gitignore`.
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md): components, tenancy model, verified Traccar units, data honesty rules
+- [Deployment](docs/DEPLOY.md): single-server production setup
+- [Trackers](docs/TRACKERS.md): connecting Teltonika devices
+- [Development checklist](DEVELOPMENT_CHECKLIST.md): what's done, what's verified, what's next
