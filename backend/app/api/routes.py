@@ -5,12 +5,13 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.analytics import engine as an
 from app.api.deps import Principal, audit, tenant
+from app.api.records import _bump_odometer, check_fuel_refs, close_assignment, to_utc
 from app.core.security import (create_access_token, hash_refresh, hash_password, login_throttle,
                                new_refresh_token, verify_password)
 from app.core.config import get_settings
@@ -140,6 +141,8 @@ class VehicleIn(BaseModel):
     tank_capacity_l: float | None = Field(default=None, gt=0)
     baseline_l_per_100km: float | None = Field(default=None, gt=0)
     traccar_device_id: int | None = None
+    vin: str | None = Field(default=None, max_length=32)
+    odometer_km: float | None = Field(default=None, ge=0)
     group_name: str | None = None
     insurance_expiry: date | None = None
     licence_expiry: date | None = None
@@ -148,6 +151,7 @@ class VehicleIn(BaseModel):
 class VehicleOut(VehicleIn):
     id: uuid.UUID
     status: str
+    assigned_driver_id: uuid.UUID | None = None
     model_config = {"from_attributes": True}
 
 
@@ -161,6 +165,7 @@ def me(p: Principal = Depends(tenant()), db: Session = Depends(get_db)):
         "full_name": user.full_name if user else None,
         "role": p.role.value if p.role else None,
         "organization": org.name if org else None,
+        "currency": org.currency if org else None,
         "is_demo": bool(org and org.is_demo),
     }
 
@@ -192,6 +197,7 @@ def deactivate_vehicle(vehicle_id: uuid.UUID, p: Principal = Depends(tenant(Role
     v = db.scalar(select(Vehicle).where(Vehicle.id == vehicle_id, Vehicle.organization_id == p.org_id))
     if v is None:  # 404 (not 403) for other tenants' ids: no existence leak
         raise HTTPException(404, "Vehicle not found")
+    close_assignment(db, v)  # the driver is free for another vehicle
     v.deleted_at, v.status = datetime.now(timezone.utc), "inactive"
     audit(db, p, "vehicle_deactivate", "vehicle", str(v.id))
     db.commit()
@@ -252,12 +258,18 @@ class FuelIn(BaseModel):
     odometer_km: float | None = Field(default=None, ge=0)
     notes: str | None = None
 
+    @field_validator("occurred_at")
+    @classmethod
+    def _utc(cls, v: datetime | None) -> datetime | None:
+        return to_utc(v)
+
 
 @router.post("/fuel", status_code=201, tags=["fuel"])
 def add_fuel(body: FuelIn, p: Principal = Depends(tenant(Role.fleet_manager)), db: Session = Depends(get_db)):
     v = db.scalar(select(Vehicle).where(Vehicle.id == body.vehicle_id, Vehicle.organization_id == p.org_id))
     if v is None:
         raise HTTPException(404, "Vehicle not found")
+    check_fuel_refs(db, p, None, body.driver_id)  # a driver from another organization is "not found"
     cost = body.total_cost
     if cost is None and body.price_per_litre is not None:
         cost = round(body.litres * body.price_per_litre, 2)  # derived from the user's own inputs, no FX involved
@@ -266,6 +278,7 @@ def add_fuel(body: FuelIn, p: Principal = Depends(tenant(Role.fleet_manager)), d
     tx = FuelTransaction(organization_id=p.org_id, total_cost=cost, source=FuelSource.purchased, **data)
     db.add(tx)
     db.flush()
+    _bump_odometer(v, body.odometer_km)
     audit(db, p, "fuel_create", "fuel_transaction", str(tx.id))
     db.commit()
     return {"id": str(tx.id), "source": "purchased", "total_cost": cost, "currency": tx.currency}

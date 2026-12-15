@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app.core.security import hash_password
 from app.db import SessionLocal, engine
-from app.models import (Base, Driver, FuelSource, FuelTransaction, Membership, Organization, Role, User, Vehicle)
+from app.models import (Base, Driver, DriverAssignment, FuelSource, FuelTransaction, Membership, Organization, Role, User, Vehicle)
 
 EMAIL = "admin@intrafleet-demo.com"
 PASSWORD = "ChangeMe-12345"
@@ -64,10 +64,13 @@ def main() -> None:
                 category=cat, fuel_type="diesel" if cat in ("Truck", "Pickup") else "petrol",
                 tank_capacity_l=tank, baseline_l_per_100km=base, group_name=grp,
                 odometer_km=rnd.randint(20_000, 180_000), traccar_device_id=None,  # no real device
-                assigned_driver_id=drivers[i % len(drivers)].id,
+                # one vehicle per driver; the rest start unassigned
+                assigned_driver_id=drivers[i].id if i < len(drivers) else None,
                 insurance_expiry=datetime.now().date() + timedelta(days=rnd.randint(10, 300)),
                 licence_expiry=datetime.now().date() + timedelta(days=rnd.randint(10, 300))))
         db.add_all(vehicles); db.flush()
+        db.add_all(DriverAssignment(organization_id=org.id, vehicle_id=v.id, driver_id=v.assigned_driver_id)
+                   for v in vehicles if v.assigned_driver_id)
 
         now = datetime.now(timezone.utc)
         for v in vehicles:

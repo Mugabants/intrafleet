@@ -16,3 +16,4 @@ uploads/
 graphify-out/
 .claude/
 figd_*
+*.tsbuildinfo

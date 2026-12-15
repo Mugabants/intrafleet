@@ -9,7 +9,7 @@ import { ago } from "@/lib/format";
 import { POLL_MS, useLiveFleet, useNow, useOps } from "@/lib/ops/useOps";
 import {
   IconAnalytics, IconBell, IconClose, IconDrivers, IconFuel, IconLogout, IconMenu, IconOverview,
-  IconMoon, IconReport, IconRoute, IconSearch, IconSun, IconTruck, IconWrench,
+  IconEdit, IconMoon, IconReport, IconRoute, IconSearch, IconSun, IconTruck, IconWrench,
 } from "./icons";
 import { setOpsTheme, useOpsTheme } from "@/lib/ops/theme";
 
@@ -276,6 +276,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     { href: `${NAV_BASE}/fuel`, label: "Fuel & energy", icon: IconFuel },
     { href: `${NAV_BASE}/reports`, label: "Reports", icon: IconReport },
     { href: `${NAV_BASE}/analytics`, label: "Analytics", icon: IconAnalytics },
+    { href: `${NAV_BASE}/records`, label: "Records", icon: IconEdit },
   ];
   const section = pathname.replace(NAV_BASE, "").split("/").filter(Boolean)[0] ?? "";
 

@@ -179,3 +179,47 @@ class AuditLog(UUIDPk, Stamped, Base):
     entity: Mapped[str | None] = mapped_column(String(60), nullable=True)
     entity_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     detail: Mapped[dict] = mapped_column(JSON, default=dict)  # never put secrets here
+
+
+class DriverAssignment(UUIDPk, Stamped, Base):
+    """History of which driver had which vehicle. The open row (ended_at NULL) matches Vehicle.assigned_driver_id."""
+    __tablename__ = "driver_assignments"
+    __table_args__ = (Index("ix_assign_org_vehicle", "organization_id", "vehicle_id", "started_at"),)
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"), index=True)
+    vehicle_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("vehicles.id"))
+    driver_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("drivers.id"), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    assigned_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class MaintenanceRecord(UUIDPk, Stamped, Base):
+    __tablename__ = "maintenance_records"
+    __table_args__ = (Index("ix_maint_org_vehicle_date", "organization_id", "vehicle_id", "performed_on"),)
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"), index=True)
+    vehicle_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("vehicles.id"))
+    kind: Mapped[str] = mapped_column(String(20))  # service|repair|tyres|inspection|other
+    status: Mapped[str] = mapped_column(String(20), default="completed")  # scheduled|in_workshop|completed
+    description: Mapped[str] = mapped_column(Text)
+    performed_on: Mapped[date] = mapped_column(Date)  # planned date when scheduled
+    odometer_km: Mapped[float | None] = mapped_column(Numeric(10, 1), nullable=True)
+    cost: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    workshop: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    next_due_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    next_due_km: Mapped[float | None] = mapped_column(Numeric(10, 1), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class Expense(UUIDPk, Stamped, Base):
+    """Running costs other than fuel and maintenance (tolls, insurance, licensing, fines...)."""
+    __tablename__ = "expenses"
+    __table_args__ = (Index("ix_expense_org_date", "organization_id", "incurred_on"),)
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"), index=True)
+    vehicle_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("vehicles.id"), nullable=True)
+    category: Mapped[str] = mapped_column(String(20))
+    amount: Mapped[float] = mapped_column(Numeric(12, 2))
+    currency: Mapped[str] = mapped_column(String(3))
+    incurred_on: Mapped[date] = mapped_column(Date)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -18,6 +18,12 @@ Legend: ✅ implemented and verified · 🟡 written, NOT executed · ⬜ not st
 - ⬜ First real Teltonika (FMC150/FMC650/FMC920) connection, see `docs/TRACKERS.md`
 - 🟡 Next.js: landing (with in-browser demo map), login, live map dashboard. Type-checked against real React/MapLibre types and rendered in a headless browser with a mocked API; `next build` not yet run
 
+## Records / admin data entry (added 2026-12-15)
+- ✅ API: drivers CRUD, vehicle edit, driver-to-vehicle assignment with history (one vehicle per driver), fuel log list/edit/delete, maintenance log (workshop status syncs the vehicle), other expenses. Tenant-scoped, role-checked (viewer read-only; tracker changes admin-only), audited. 10 integration tests in `backend/tests/integration/test_records.py`
+- ✅ UI: `/dashboard/records` with Vehicles, Drivers, Fuel, Maintenance and Expenses tabs. Typechecked and exercised in the browser against the demo data
+- ⬜ The sample-data pages (Drivers, Maintenance, Fuel charts) still read `demoOps`; switch them to these records
+- ⬜ Trip/route scheduling, receipt uploads, user invitations
+
 ## Not started
 - ⬜ Alembic migration (needs `alembic revision --autogenerate` against real Postgres), password reset, MFA, email
 - ⬜ Traccar WebSocket relay + reconnect (path/envelope unverified), Celery sync jobs

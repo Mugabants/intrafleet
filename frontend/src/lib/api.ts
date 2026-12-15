@@ -118,4 +118,4 @@ export async function logout() {
   }
 }
 
-export type Me = { email: string | null; full_name: string | null; role: string | null; organization: string | null; is_demo: boolean };
+export type Me = { email: string | null; full_name: string | null; role: string | null; organization: string | null; currency: string | null; is_demo: boolean };

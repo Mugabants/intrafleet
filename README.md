@@ -8,6 +8,7 @@ Multi-tenant fleet management built on top of [Traccar](https://www.traccar.org/
 
 - **Live fleet map**: MapLibre map that polls the API and moves markers smoothly between GPS fixes. It also has trails, follow mode, a status filter and search.
 - **Dashboard**: overview, live, routes, analytics, fuel, drivers, maintenance and reports pages.
+- **Records (data entry)**: admins and fleet managers add and edit vehicles and drivers, assign drivers to vehicles (with history), and log refuels, maintenance jobs and other expenses. Viewers get read-only access.
 - **Multi-tenancy and RBAC**: every request is scoped to the caller's organisation. A request for another tenant's vehicle or device returns 404.
 - **Auth**: Argon2 password hashing, short-lived access tokens, rotating refresh tokens and login throttling.
 - **Analytics engine**: average speed, utilisation, fuel efficiency and cost per km, anomaly gating, an explainable driver score and route adherence.
@@ -44,6 +45,7 @@ python -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python -m pytest tests/unit            # pure logic, no database needed
 python -m pytest tests/integration
+python -m app.init_db                  # creates any missing tables (run again after pulling new tables)
 uvicorn app.main:app --reload          # API docs at http://localhost:8000/docs
 ```
 
