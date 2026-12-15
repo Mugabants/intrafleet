@@ -64,7 +64,7 @@ export default function LoginPage() {
                 type="email"
                 required
                 autoComplete="email"
-                className="mt-1.5 h-11 w-full rounded-md border border-ops-line bg-white px-3 text-[15px] font-normal text-ops-ink focus:border-ops-blue"
+                className="mt-1.5 h-11 w-full rounded-md border border-ops-line bg-ops-panel px-3 text-[15px] font-normal text-ops-ink focus:border-ops-blue"
               />
             </label>
             <label className="block text-[13px] font-semibold text-ops-ink2">
@@ -74,7 +74,7 @@ export default function LoginPage() {
                 type="password"
                 required
                 autoComplete="current-password"
-                className="mt-1.5 h-11 w-full rounded-md border border-ops-line bg-white px-3 text-[15px] font-normal text-ops-ink focus:border-ops-blue"
+                className="mt-1.5 h-11 w-full rounded-md border border-ops-line bg-ops-panel px-3 text-[15px] font-normal text-ops-ink focus:border-ops-blue"
               />
             </label>
           </div>

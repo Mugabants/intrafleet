@@ -223,3 +223,19 @@ class Expense(UUIDPk, Stamped, Base):
     currency: Mapped[str] = mapped_column(String(3))
     incurred_on: Mapped[date] = mapped_column(Date)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class Invitation(UUIDPk, Stamped, Base):
+    """A single-use link that lets someone join an organization. Only a hash of the token is stored,
+    so the link itself can't be read back from the database."""
+    __tablename__ = "invitations"
+    __table_args__ = (Index("ix_invite_org_email", "organization_id", "email"),)
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"), index=True)
+    email: Mapped[str] = mapped_column(String(254))
+    full_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    role: Mapped[Role] = mapped_column(Enum(Role, name="role"))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    invited_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

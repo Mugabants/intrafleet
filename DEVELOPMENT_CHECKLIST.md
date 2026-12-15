@@ -22,7 +22,10 @@ Legend: ✅ implemented and verified · 🟡 written, NOT executed · ⬜ not st
 - ✅ API: drivers CRUD, vehicle edit, driver-to-vehicle assignment with history (one vehicle per driver), fuel log list/edit/delete, maintenance log (workshop status syncs the vehicle), other expenses. Tenant-scoped, role-checked (viewer read-only; tracker changes admin-only), audited. 10 integration tests in `backend/tests/integration/test_records.py`
 - ✅ UI: `/dashboard/records` with Vehicles, Drivers, Fuel, Maintenance and Expenses tabs. Typechecked and exercised in the browser against the demo data
 - ✅ Drivers, Maintenance and Fuel pages, sidebar badges, search and the live map's driver name now read these records. Fuel idle exposure stays sample (needs tracker ignition data); Overview, Reports, Analytics and Routes still use `demoOps`
-- ⬜ Trip/route scheduling, receipt uploads, user invitations
+- ✅ Team page and user invitations: admins invite staff with a one-time link (7 days), change roles and remove members; the invitee sets a password or joins with an existing account
+- ⬜ Email delivery for invitations (links are copied and sent by hand for now)
+- ⬜ Switching organisation for people who belong to more than one (login uses their first membership)
+- ⬜ Trip/route scheduling, receipt uploads
 
 ## Not started
 - ⬜ Alembic migration (needs `alembic revision --autogenerate` against real Postgres), password reset, MFA, email

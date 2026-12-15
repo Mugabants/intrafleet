@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.records import router as records_router
 from app.api.routes import router
+from app.api.team import router as team_router
 from app.core.config import get_settings
 
 settings = get_settings()
@@ -18,6 +19,7 @@ app.add_middleware(
 )
 app.include_router(router, prefix="/api/v1")
 app.include_router(records_router, prefix="/api/v1")
+app.include_router(team_router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["ops"])
