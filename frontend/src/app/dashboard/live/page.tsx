@@ -5,7 +5,8 @@ import FleetMap from "@/components/FleetMap";
 import { useOpsTheme } from "@/lib/ops/theme";
 import { StatusFilter, VehicleDetail, VehicleList, VehicleSheet } from "@/components/fleet";
 import type { VehicleStatus } from "@/lib/api";
-import { POLL_MS, useLiveFleet, useNow, useOps } from "@/lib/ops/useOps";
+import { useFleetRecords } from "@/lib/ops/fleetRecords";
+import { POLL_MS, useLiveFleet, useNow } from "@/lib/ops/useOps";
 import { useTrails } from "@/lib/useTrails";
 
 function LiveFleet() {
@@ -13,7 +14,7 @@ function LiveFleet() {
   const params = useSearchParams();
   const now = useNow();
   const live = useLiveFleet();
-  const ops = useOps();
+  const rec = useFleetRecords();
   const [selectedId, setSelectedId] = useState<string | null>(params?.get("v") ?? null);
   const [follow, setFollow] = useState(false);
   const [query, setQuery] = useState("");
@@ -29,7 +30,7 @@ function LiveFleet() {
   const trails = useTrails(live.data);
   const isDemo = vehicles.some((x) => x.is_demo);
   const selected = vehicles.find((v) => v.vehicle_id === selectedId) ?? null;
-  const driver = selected ? ops.driverOf.get(selected.vehicle_id)?.name ?? null : undefined;
+  const driver = selected ? rec.driverByVehicle.get(selected.vehicle_id)?.full_name ?? null : undefined;
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();

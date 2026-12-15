@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app.core.security import hash_password
 from app.db import SessionLocal, engine
-from app.models import (Base, Driver, DriverAssignment, FuelSource, FuelTransaction, Membership, Organization, Role, User, Vehicle)
+from app.models import (Base, Driver, DriverAssignment, FuelSource, FuelTransaction, MaintenanceRecord, Membership, Organization, Role, User, Vehicle)
 
 EMAIL = "admin@intrafleet-demo.com"
 PASSWORD = "ChangeMe-12345"
@@ -25,6 +25,7 @@ VEHICLES = [  # registration, name, make, model, year, category, L/100km baselin
 ]
 DRIVERS = ["Tendai Moyo", "Rudo Chikwanha", "Farai Ncube", "Tatenda Dube", "Chipo Sibanda", "Blessing Mutasa"]
 STATIONS = ["Demo Fuel Station A", "Demo Fuel Station B", "Demo Fuel Station C"]
+WORKSHOPS = ["Demo Workshop A", "Demo Workshop B"]
 
 
 def main() -> None:
@@ -73,18 +74,40 @@ def main() -> None:
                    for v in vehicles if v.assigned_driver_id)
 
         now = datetime.now(timezone.utc)
-        for v in vehicles:
-            for _ in range(rnd.randint(3, 6)):  # ~30 days of fuel purchases
-                litres = round(rnd.uniform(0.45, 0.9) * float(v.tank_capacity_l), 1)
+        today = now.date()
+        for i, v in enumerate(vehicles):
+            # ~30 days of fuel purchases, oldest first, with odometer readings that climb to today's reading
+            when = sorted((now - timedelta(days=rnd.randint(0, 29), hours=rnd.randint(0, 12))
+                           for _ in range(rnd.randint(3, 6))))
+            fills = [round(rnd.uniform(0.45, 0.9) * float(v.tank_capacity_l), 1) for _ in when]
+            l_per_km = float(v.baseline_l_per_100km) * rnd.uniform(0.92, 1.2) / 100  # some run worse than expected
+            odo = float(v.odometer_km) - sum(fills[1:]) / l_per_km
+            for k, (t, litres) in enumerate(zip(when, fills)):
+                if k:
+                    odo += litres / l_per_km
                 price = round(rnd.uniform(1.45, 1.65), 3)  # fictional USD price per litre
                 db.add(FuelTransaction(
-                    organization_id=org.id, vehicle_id=v.id, driver_id=v.assigned_driver_id,
-                    occurred_at=now - timedelta(days=rnd.randint(0, 29), hours=rnd.randint(0, 12)),
+                    organization_id=org.id, vehicle_id=v.id, driver_id=v.assigned_driver_id, occurred_at=t,
                     litres=litres, price_per_litre=price, total_cost=round(litres * price, 2),
-                    currency="USD", station=rnd.choice(STATIONS), source=FuelSource.purchased,
+                    currency="USD", station=rnd.choice(STATIONS), odometer_km=round(odo), source=FuelSource.purchased,
+                    notes="DEMO DATA"))
+            # last service, with the next one due 10,000 km (heavy: 15,000 km) later
+            interval = 15_000 if v.category == "Truck" else 10_000
+            done_at = float(v.odometer_km) - rnd.randint(2_000, interval + 1_500)  # some are overdue
+            db.add(MaintenanceRecord(
+                organization_id=org.id, vehicle_id=v.id, kind="service", status="completed",
+                description=f"{interval:,} km service: oil, filters, brakes checked", performed_on=today - timedelta(days=rnd.randint(20, 120)),
+                odometer_km=round(done_at), cost=round(rnd.uniform(120, 480), 2), currency="USD", workshop=rnd.choice(WORKSHOPS),
+                next_due_km=round(done_at) + interval, next_due_on=today + timedelta(days=rnd.randint(-10, 150)),
+                notes="DEMO DATA"))
+            if i == 2:  # one vehicle off the road
+                v.status = "in_workshop"
+                db.add(MaintenanceRecord(
+                    organization_id=org.id, vehicle_id=v.id, kind="repair", status="in_workshop",
+                    description="Clutch replacement", performed_on=today - timedelta(days=2), workshop=rnd.choice(WORKSHOPS),
                     notes="DEMO DATA"))
         db.commit()
-    print(f"Seeded demo org with {len(VEHICLES)} vehicles, {len(DRIVERS)} drivers and fuel purchases.")
+    print(f"Seeded demo org with {len(VEHICLES)} vehicles, {len(DRIVERS)} drivers, fuel purchases and service history.")
     print(f"Login: {EMAIL} / {PASSWORD}")
 
 

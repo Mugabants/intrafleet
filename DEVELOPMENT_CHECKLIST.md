@@ -21,7 +21,7 @@ Legend: ✅ implemented and verified · 🟡 written, NOT executed · ⬜ not st
 ## Records / admin data entry (added 2026-12-15)
 - ✅ API: drivers CRUD, vehicle edit, driver-to-vehicle assignment with history (one vehicle per driver), fuel log list/edit/delete, maintenance log (workshop status syncs the vehicle), other expenses. Tenant-scoped, role-checked (viewer read-only; tracker changes admin-only), audited. 10 integration tests in `backend/tests/integration/test_records.py`
 - ✅ UI: `/dashboard/records` with Vehicles, Drivers, Fuel, Maintenance and Expenses tabs. Typechecked and exercised in the browser against the demo data
-- ⬜ The sample-data pages (Drivers, Maintenance, Fuel charts) still read `demoOps`; switch them to these records
+- ✅ Drivers, Maintenance and Fuel pages, sidebar badges, search and the live map's driver name now read these records. Fuel idle exposure stays sample (needs tracker ignition data); Overview, Reports, Analytics and Routes still use `demoOps`
 - ⬜ Trip/route scheduling, receipt uploads, user invitations
 
 ## Not started

@@ -12,6 +12,7 @@ import {
   IconEdit, IconMoon, IconReport, IconRoute, IconSearch, IconSun, IconTruck, IconWrench,
 } from "./icons";
 import { setOpsTheme, useOpsTheme } from "@/lib/ops/theme";
+import { useFleetRecords } from "@/lib/ops/fleetRecords";
 
 type NavItem = { href: string; label: string; icon: (p: { size?: number }) => ReactElement; badge?: number; badgeTone?: "amber" | "coral" };
 
@@ -55,6 +56,7 @@ function LiveState() {
 function GlobalSearch() {
   const router = useRouter();
   const ops = useOps();
+  const rec = useFleetRecords();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -65,11 +67,11 @@ function GlobalSearch() {
     const veh = ops.vehicles
       .filter((v) => v.registration.toLowerCase().includes(s) || (v.name ?? "").toLowerCase().includes(s))
       .map((v) => ({ key: v.id, kind: "Vehicle", title: v.registration, sub: v.name ?? "", href: `${NAV_BASE}/live?v=${encodeURIComponent(v.id)}` }));
-    const drv = ops.drivers
-      .filter((d) => d.name.toLowerCase().includes(s))
-      .map((d) => ({ key: d.id, kind: "Driver", title: d.name, sub: d.licenceClass, href: `${NAV_BASE}/drivers?d=${encodeURIComponent(d.id)}` }));
+    const drv = rec.drivers
+      .filter((d) => d.full_name.toLowerCase().includes(s))
+      .map((d) => ({ key: d.id, kind: "Driver", title: d.full_name, sub: d.vehicle_registration ?? "No vehicle", href: `${NAV_BASE}/drivers?d=${encodeURIComponent(d.id)}` }));
     return [...veh, ...drv].slice(0, 8);
-  }, [q, ops]);
+  }, [q, ops, rec.drivers]);
 
   useEffect(() => {
     const close = (e: MouseEvent) => box.current && !box.current.contains(e.target as Node) && setOpen(false);
@@ -262,10 +264,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/auth/me"), staleTime: 300_000, retry: false });
   const [drawer, setDrawer] = useState(false);
 
-  const workshopOrDue = ops.maintenance.filter((m) => m.state === "Overdue" || m.state === "In workshop").length;
+  const rec = useFleetRecords();
+  const workshopOrDue = rec.workshopOrOverdue;
   const highOpen = ops.alerts.filter((a) => a.severity === "High" && a.status !== "Resolved").length;
   const delayed = ops.trips.filter((t) => t.status === "In progress" && t.delayMin > 10).length;
-  const nonCompliant = ops.drivers.filter((d) => d.compliance === "Non-compliant").length;
+  const nonCompliant = rec.nonCompliant;
 
   const nav: NavItem[] = [
     { href: NAV_BASE, label: "Overview", icon: IconOverview },
