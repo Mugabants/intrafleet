@@ -1,0 +1,126 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: dark; }
+html, body { background: #0b0b0a; color: #ededea; }
+::selection { background: #d3af37; color: #0b0b0a; }
+
+input:focus-visible, button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid #d3af37;
+  outline-offset: 2px;
+}
+
+/* ---- vehicle markers (DOM markers on the MapLibre map) ---- */
+.vm { width: 18px; height: 18px; cursor: pointer; } /* MapLibre positions the marker itself */
+.vm-dot {
+  position: absolute; inset: 3px; border-radius: 50%;
+  background: var(--c); box-shadow: 0 0 0 2px #0b0b0a;
+}
+.vm-arrow {
+  position: absolute; left: 50%; top: 50%; width: 0; height: 0;
+  margin-left: -5px; margin-top: -17px;
+  border-left: 5px solid transparent; border-right: 5px solid transparent;
+  border-bottom: 7px solid var(--c);
+  transform-origin: 5px 17px;
+  transform: rotate(var(--r, 0deg));
+  display: none;
+}
+.vm[data-moving="true"] .vm-arrow { display: block; }
+.vm-label {
+  position: absolute; left: 22px; top: 50%; transform: translateY(-50%);
+  white-space: nowrap; font: 500 11px/1 var(--font-mono), monospace;
+  color: #ededea; background: rgba(11, 11, 10, 0.85); border: 1px solid #262624;
+  padding: 3px 5px; border-radius: 3px; pointer-events: none;
+  display: none;
+}
+.show-labels .vm-label, .vm[data-selected="true"] .vm-label { display: block; }
+.vm[data-selected="true"] { z-index: 10; }
+.vm[data-selected="true"] .vm-dot { box-shadow: 0 0 0 2px #0b0b0a, 0 0 0 4px #d3af37; }
+.vm[data-selected="true"] .vm-label { border-color: #d3af37; }
+.vm[data-dim="true"] { opacity: 0.25; }
+
+.map-dark .maplibregl-ctrl-attrib { background: rgba(11, 11, 10, 0.7) !important; color: #8f8f8a; font-size: 10px; }
+.map-dark .maplibregl-ctrl-attrib a { color: #8f8f8a !important; }
+.map-dark .maplibregl-ctrl-group { background: #121211 !important; border: 1px solid #262624; box-shadow: none !important; }
+.map-dark .maplibregl-ctrl-group button + button { border-top: 1px solid #262624 !important; }
+.map-dark .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(0.85); }
+
+/* road centre-line running down the logo pin (loading states) */
+@keyframes if-drive { from { transform: translateY(0); } to { transform: translateY(14px); } }
+.if-dashes { animation: if-drive 0.6s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .if-dashes { animation: none; } }
+
+/* phones: pinch to zoom, so drop the +/- buttons that would sit on top of vehicles */
+@media (max-width: 1023px) {
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group { display: none; }
+}
+
+/* ---- operations app: light by default, dark when <html data-ops-theme="dark"> ----
+   Same hues in both themes: green = on target, amber = watch, red = off target, blue = info and primary series.
+   Dark values are lighter so every line, bar and label keeps at least 4.5:1 against the dark panels. */
+.ops-root {
+  --ops-canvas: 243 245 248;
+  --ops-panel: 255 255 255;
+  --ops-nav: 237 241 246;
+  --ops-ink: 17 24 39;
+  --ops-ink2: 52 64 84;
+  --ops-muted: 95 107 124;
+  --ops-faint: 124 135 152;
+  --ops-line: 213 220 230;
+  --ops-soft: 232 236 242;
+  --ops-strong: 197 206 218;
+  --ops-blue: 36 80 200;
+  --ops-blue2: 24 59 159;
+  --ops-bluesoft: 233 239 255;
+  --ops-green: 20 122 84;
+  --ops-greensoft: 234 246 240;
+  --ops-amber: 169 111 8;
+  --ops-amberbar: 196 138 14;
+  --ops-ambersoft: 255 245 220;
+  --ops-coral: 200 56 79;
+  --ops-coralsoft: 255 241 243;
+  --ops-onblue: 255 255 255;
+  color-scheme: light; background: rgb(var(--ops-canvas)); color: rgb(var(--ops-ink));
+}
+html[data-ops-theme="dark"] .ops-root {
+  --ops-canvas: 14 19 26;
+  --ops-panel: 22 28 38;
+  --ops-nav: 17 23 32;
+  --ops-ink: 231 235 241;
+  --ops-ink2: 196 204 216;
+  --ops-muted: 154 165 181;
+  --ops-faint: 133 145 163;
+  --ops-line: 43 52 66;
+  --ops-soft: 35 44 56;
+  --ops-strong: 61 72 89;
+  --ops-blue: 127 161 255;
+  --ops-blue2: 166 189 255;
+  --ops-bluesoft: 26 38 70;
+  --ops-green: 63 197 144;
+  --ops-greensoft: 15 42 32;
+  --ops-amber: 226 172 63;
+  --ops-amberbar: 226 172 63;
+  --ops-ambersoft: 45 36 16;
+  --ops-coral: 243 114 133;
+  --ops-coralsoft: 54 22 29;
+  --ops-onblue: 11 18 32;
+  color-scheme: dark;
+}
+.ops-root ::selection { background: rgb(var(--ops-blue)); color: rgb(var(--ops-onblue)); }
+.ops-root :is(input, button, a, select, [tabindex]):focus-visible { outline: 2px solid rgb(var(--ops-blue)); outline-offset: 2px; }
+.ops-root .tnum { font-variant-numeric: tabular-nums; }
+html[data-ops-theme="dark"] .ops-root .shadow-float,
+html[data-ops-theme="dark"] .ops-root .shadow-overlay { box-shadow: 0 8px 28px rgba(0,0,0,.45), 0 0 0 1px rgb(var(--ops-line)); }
+html[data-ops-theme="dark"] .ops-root .shadow-bar { box-shadow: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .ops-theme-anim, .ops-theme-anim * { transition: background-color .2s ease, border-color .2s ease, color .2s ease !important; }
+}
+.map-light .maplibregl-ctrl-group { border: 1px solid #d5dce6; box-shadow: 0 6px 20px rgba(19,31,55,0.09) !important; }
+.map-light .vm-dot { box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(19,31,55,.35); }
+.map-light .vm-label { color: #111827; background: rgba(255,255,255,.95); border-color: #d5dce6; }
+.map-light .vm[data-selected="true"] .vm-dot { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2450c8; }
+.map-light .vm[data-selected="true"] .vm-label { border-color: #2450c8; }
+/* dark map inside the ops app: selection ring in the ops blue, not the landing-page gold */
+.ops-root .map-dark .vm[data-selected="true"] .vm-dot { box-shadow: 0 0 0 2px #0b0b0a, 0 0 0 4px rgb(var(--ops-blue)); }
+.ops-root .map-dark .vm[data-selected="true"] .vm-label { border-color: rgb(var(--ops-blue)); }

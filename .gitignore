@@ -1,0 +1,18 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+uploads/
+*.log
+
+# Local data and tooling
+*.db
+*.sqlite3
+graphify-out/
+.claude/
+figd_*

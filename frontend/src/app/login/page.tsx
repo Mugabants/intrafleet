@@ -1,0 +1,96 @@
+"use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { FormEvent, useEffect, useState } from "react";
+import { Lockup } from "@/components/Logo";
+import { login, restoreSession } from "@/lib/api";
+
+export default function LoginPage() {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Already signed in on this browser? Go straight to the dashboard.
+  useEffect(() => {
+    restoreSession().then((ok) => ok && router.replace("/dashboard"));
+  }, [router]);
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const email = String(f.get("email") ?? "").trim();
+    const password = String(f.get("password") ?? "");
+    if (!email || !password) {
+      setError("Enter your email and password.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await login(email, password);
+      router.push("/dashboard");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Sign in failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="ops-root grid min-h-dvh font-ops lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#0b0f17] p-10 text-white lg:flex">
+        <Link href="/" aria-label="Intrafleet Tech home">
+          <Lockup size={72} />
+        </Link>
+        <div className="max-w-md">
+          <p className="text-[26px] font-semibold leading-snug tracking-[-0.01em]">Every vehicle, driver and route on one control desk.</p>
+          <p className="mt-3 text-[14px] leading-relaxed text-white/60">Live positions from your trackers, with availability, fuel, compliance and delivery readings against target.</p>
+        </div>
+        <p className="text-[12px] text-white/40">© {new Date().getFullYear()} Intrafleet Tech</p>
+      </aside>
+      <main className="flex flex-col items-center justify-center px-6 py-16">
+        <Link href="/" aria-label="Intrafleet Tech home" className="mb-10 rounded-xl bg-[#0b0f17] px-5 py-4 lg:hidden">
+          <Lockup size={52} />
+        </Link>
+        <form onSubmit={onSubmit} className="w-full max-w-sm" noValidate>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ops-blue">Operations console</p>
+          <h1 className="mt-1 text-[26px] font-semibold tracking-[-0.01em] text-ops-ink">Sign in</h1>
+          <p className="mt-1 text-[13.5px] text-ops-muted">Use the account your fleet administrator set up for you.</p>
+          <div className="mt-8 space-y-4">
+            <label className="block text-[13px] font-semibold text-ops-ink2">
+              Email
+              <input
+                name="email"
+                type="email"
+                required
+                autoComplete="email"
+                className="mt-1.5 h-11 w-full rounded-md border border-ops-line bg-white px-3 text-[15px] font-normal text-ops-ink focus:border-ops-blue"
+              />
+            </label>
+            <label className="block text-[13px] font-semibold text-ops-ink2">
+              Password
+              <input
+                name="password"
+                type="password"
+                required
+                autoComplete="current-password"
+                className="mt-1.5 h-11 w-full rounded-md border border-ops-line bg-white px-3 text-[15px] font-normal text-ops-ink focus:border-ops-blue"
+              />
+            </label>
+          </div>
+          {error && (
+            <p role="alert" className="mt-4 rounded-md border border-ops-coral/30 bg-ops-coralsoft px-3 py-2 text-[13px] text-ops-coral">
+              {error}
+            </p>
+          )}
+          <button
+            disabled={busy}
+            className="mt-6 h-11 w-full rounded-md bg-ops-blue text-[14px] font-semibold text-white hover:bg-ops-blue2 disabled:opacity-60"
+          >
+            {busy ? "Signing in…" : "Sign in"}
+          </button>
+        </form>
+      </main>
+    </div>
+  );
+}

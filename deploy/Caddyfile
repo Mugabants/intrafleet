@@ -1,0 +1,13 @@
+# HTTPS for the Intrafleet site. Caddy gets and renews the certificate for APP_DOMAIN by itself.
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	# API calls go straight to FastAPI; the sign-in cookie stays on the same domain.
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+}

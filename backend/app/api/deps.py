@@ -1,0 +1,73 @@
+"""Authentication + tenancy dependencies. Every tenant route takes a `Principal` and MUST scope queries
+with `principal.org_id`. Role is re-read from the DB membership on each request, so revoking a membership
+takes effect immediately rather than when the JWT expires."""
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+
+import jwt
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.security import decode_access_token
+from app.db import get_db
+from app.models import AuditLog, Membership, Role, User
+
+bearer = HTTPBearer(auto_error=False)
+
+ROLE_RANK = {Role.viewer: 1, Role.fleet_manager: 2, Role.company_admin: 3, Role.super_admin: 4}
+
+
+@dataclass(frozen=True)
+class Principal:
+    user_id: uuid.UUID
+    org_id: uuid.UUID | None
+    role: Role
+
+
+def get_principal(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+                  db: Session = Depends(get_db)) -> Principal:
+    if creds is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
+    try:
+        claims = decode_access_token(creds.credentials)
+    except jwt.PyJWTError:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token")
+    user = db.get(User, uuid.UUID(claims["sub"]))
+    if user is None or not user.is_active:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Inactive user")
+    if user.is_super_admin:
+        return Principal(user.id, None, Role.super_admin)
+    org_id = uuid.UUID(claims["org"]) if claims.get("org") else None
+    m = db.scalar(select(Membership).where(Membership.user_id == user.id, Membership.organization_id == org_id))
+    if m is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "No access to this organization")
+    return Principal(user.id, org_id, m.role)
+
+
+def require_role(minimum: Role):
+    def dep(p: Principal = Depends(get_principal)) -> Principal:
+        if ROLE_RANK[p.role] < ROLE_RANK[minimum]:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient role")
+        return p
+    return dep
+
+
+def tenant(minimum: Role = Role.viewer):
+    """Tenant-scoped principal: org_id guaranteed non-null. Super admins must use /platform routes."""
+    base = require_role(minimum)
+
+    def dep(p: Principal = Depends(base)) -> Principal:
+        if p.org_id is None:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Select an organization (use /platform routes)")
+        return p
+    return dep
+
+
+def audit(db: Session, p: Principal | None, action: str, entity: str | None = None,
+          entity_id: str | None = None, detail: dict | None = None) -> None:
+    db.add(AuditLog(organization_id=p.org_id if p else None, user_id=p.user_id if p else None,
+                    action=action, entity=entity, entity_id=entity_id, detail=detail or {}))

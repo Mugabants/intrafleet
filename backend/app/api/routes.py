@@ -1,0 +1,284 @@
+"""Auth, vehicles, live fleet, fuel. All tenant routes scope by principal.org_id."""
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.analytics import engine as an
+from app.api.deps import Principal, audit, tenant
+from app.core.security import (create_access_token, hash_refresh, hash_password, login_throttle,
+                               new_refresh_token, verify_password)
+from app.core.config import get_settings
+from app.db import get_db
+from app.models import (FuelSource, FuelTransaction, Membership, Organization, RefreshToken, Role, User, Vehicle)
+from app.traccar.client import TraccarClient, TraccarError
+from app.traccar.normalise import classify_status, normalise_position
+
+router = APIRouter()
+
+# ---------- refresh-token cookie ----------
+# The browser keeps the refresh token in an httpOnly cookie (JavaScript cannot read it) scoped to the
+# auth routes, so a reload can restore the session via /auth/refresh without storing tokens in localStorage.
+REFRESH_COOKIE = "if_refresh"
+REFRESH_COOKIE_PATH = "/api/v1/auth"
+
+
+def _set_refresh_cookie(response: Response, raw: str) -> None:
+    s = get_settings()
+    response.set_cookie(
+        REFRESH_COOKIE, raw,
+        max_age=s.refresh_token_days * 86_400,
+        httponly=True,
+        secure=s.environment == "production",  # dev runs on plain http://localhost
+        samesite="lax",
+        path=REFRESH_COOKIE_PATH,
+    )
+
+
+def _clear_refresh_cookie(response: Response) -> None:
+    response.delete_cookie(REFRESH_COOKIE, path=REFRESH_COOKIE_PATH)
+
+# ---------- auth ----------
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=256)
+    organization_id: uuid.UUID | None = None
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+
+
+@router.post("/auth/login", response_model=TokenOut, tags=["auth"])
+def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    key = f"{request.client.host if request.client else '?'}:{body.email.lower()}"
+    if login_throttle.blocked(key):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts. Try again later.")
+    user = db.scalar(select(User).where(func.lower(User.email) == body.email.lower()))
+    # constant-ish behaviour: same error for unknown user and wrong password
+    if user is None or not user.is_active or not verify_password(body.password, user.password_hash):
+        login_throttle.record_failure(key)
+        audit(db, None, "login_failed", detail={"email_hash_hint": body.email[:1] + "***"})
+        db.commit()
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
+    login_throttle.reset(key)
+    org_id, role = None, Role.super_admin
+    if not user.is_super_admin:
+        q = select(Membership).where(Membership.user_id == user.id)
+        if body.organization_id:
+            q = q.where(Membership.organization_id == body.organization_id)
+        m = db.scalars(q).first()
+        if m is None:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "No organization membership")
+        org_id, role = m.organization_id, m.role
+    raw, hashed = new_refresh_token()
+    db.add(RefreshToken(user_id=user.id, token_hash=hashed,
+                        expires_at=datetime.now(timezone.utc) + timedelta(days=get_settings().refresh_token_days)))
+    audit(db, Principal(user.id, org_id, role), "login")
+    db.commit()
+    _set_refresh_cookie(response, raw)
+    return TokenOut(access_token=create_access_token(user.id, org_id, role.value), refresh_token=raw)
+
+
+class RefreshIn(BaseModel):
+    # Browsers send the token as the httpOnly cookie; API clients may still send it in the body.
+    refresh_token: str | None = None
+
+
+@router.post("/auth/refresh", response_model=TokenOut, tags=["auth"])
+def refresh(request: Request, response: Response, body: RefreshIn | None = None, db: Session = Depends(get_db)):
+    raw_in = (body.refresh_token if body else None) or request.cookies.get(REFRESH_COOKIE)
+    if not raw_in:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not signed in")
+    rt = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh(raw_in)))
+    now = datetime.now(timezone.utc)
+    if rt is None or rt.revoked or rt.expires_at.replace(tzinfo=rt.expires_at.tzinfo or timezone.utc) < now:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid refresh token")
+    rt.revoked = True  # rotation: each refresh token is single-use
+    user = db.get(User, rt.user_id)
+    org_id, role = None, Role.super_admin
+    if not user.is_super_admin:
+        m = db.scalars(select(Membership).where(Membership.user_id == user.id)).first()
+        if m is None:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "No organization membership")
+        org_id, role = m.organization_id, m.role
+    raw, hashed = new_refresh_token()
+    db.add(RefreshToken(user_id=user.id, token_hash=hashed, expires_at=now + timedelta(days=get_settings().refresh_token_days)))
+    db.commit()
+    _set_refresh_cookie(response, raw)
+    return TokenOut(access_token=create_access_token(user.id, org_id, role.value), refresh_token=raw)
+
+
+@router.post("/auth/logout", status_code=204, tags=["auth"])
+def logout(request: Request, response: Response, db: Session = Depends(get_db)):
+    """Revoke the refresh token held in the cookie (if any) and clear the cookie."""
+    raw_in = request.cookies.get(REFRESH_COOKIE)
+    if raw_in:
+        rt = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh(raw_in)))
+        if rt is not None and not rt.revoked:
+            rt.revoked = True
+            db.commit()
+    _clear_refresh_cookie(response)
+
+
+# ---------- vehicles ----------
+class VehicleIn(BaseModel):
+    registration: str = Field(min_length=1, max_length=32)
+    name: str | None = None
+    make: str | None = None
+    model: str | None = None
+    year: int | None = Field(default=None, ge=1950, le=2100)
+    category: str | None = None
+    fuel_type: str | None = None
+    tank_capacity_l: float | None = Field(default=None, gt=0)
+    baseline_l_per_100km: float | None = Field(default=None, gt=0)
+    traccar_device_id: int | None = None
+    group_name: str | None = None
+    insurance_expiry: date | None = None
+    licence_expiry: date | None = None
+
+
+class VehicleOut(VehicleIn):
+    id: uuid.UUID
+    status: str
+    model_config = {"from_attributes": True}
+
+
+@router.get("/auth/me", tags=["auth"])
+def me(p: Principal = Depends(tenant()), db: Session = Depends(get_db)):
+    """Who is signed in, and for which organization (for the app's sidebar)."""
+    user = db.get(User, p.user_id)
+    org = db.get(Organization, p.org_id) if p.org_id else None
+    return {
+        "email": user.email if user else None,
+        "full_name": user.full_name if user else None,
+        "role": p.role.value if p.role else None,
+        "organization": org.name if org else None,
+        "is_demo": bool(org and org.is_demo),
+    }
+
+
+@router.get("/vehicles", response_model=list[VehicleOut], tags=["vehicles"])
+def list_vehicles(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), p: Principal = Depends(tenant()),
+                  db: Session = Depends(get_db)):
+    q = (select(Vehicle).where(Vehicle.organization_id == p.org_id, Vehicle.deleted_at.is_(None))
+         .order_by(Vehicle.registration).limit(min(limit, 200)).offset(offset))
+    return db.scalars(q).all()
+
+
+@router.post("/vehicles", response_model=VehicleOut, status_code=201, tags=["vehicles"])
+def create_vehicle(body: VehicleIn, p: Principal = Depends(tenant(Role.company_admin)), db: Session = Depends(get_db)):
+    if body.traccar_device_id is not None and db.scalar(
+            select(Vehicle.id).where(Vehicle.traccar_device_id == body.traccar_device_id)):
+        # same message regardless of which tenant owns it: do not reveal other tenants' devices
+        raise HTTPException(status.HTTP_409_CONFLICT, "Device is already allocated")
+    v = Vehicle(organization_id=p.org_id, **body.model_dump())
+    db.add(v)
+    db.flush()
+    audit(db, p, "vehicle_create", "vehicle", str(v.id))
+    db.commit()
+    return v
+
+
+@router.delete("/vehicles/{vehicle_id}", status_code=204, tags=["vehicles"])
+def deactivate_vehicle(vehicle_id: uuid.UUID, p: Principal = Depends(tenant(Role.company_admin)), db: Session = Depends(get_db)):
+    v = db.scalar(select(Vehicle).where(Vehicle.id == vehicle_id, Vehicle.organization_id == p.org_id))
+    if v is None:  # 404 (not 403) for other tenants' ids: no existence leak
+        raise HTTPException(404, "Vehicle not found")
+    v.deleted_at, v.status = datetime.now(timezone.utc), "inactive"
+    audit(db, p, "vehicle_deactivate", "vehicle", str(v.id))
+    db.commit()
+
+
+# ---------- live fleet ----------
+@router.get("/fleet/live", tags=["fleet"])
+async def fleet_live(p: Principal = Depends(tenant()), db: Session = Depends(get_db)):
+    """Live status ONLY for this org's vehicles. Device ids come from our DB, never from the request."""
+    vehicles = db.scalars(select(Vehicle).where(
+        Vehicle.organization_id == p.org_id, Vehicle.deleted_at.is_(None),
+        Vehicle.traccar_device_id.is_not(None))).all()
+    if get_settings().demo_mode:
+        from app.demo import simulate_live  # SIMULATED data, each record flagged is_demo
+        all_v = db.scalars(select(Vehicle).where(Vehicle.organization_id == p.org_id,
+                                                 Vehicle.deleted_at.is_(None)).order_by(Vehicle.registration)).all()
+        return simulate_live(all_v)
+    ids = [v.traccar_device_id for v in vehicles]
+    client = TraccarClient()
+    try:
+        devices = {d["id"]: d for d in await client.devices() if d["id"] in ids}
+        positions = {x.device_id: x for x in (normalise_position(r) for r in await client.positions(ids)) if x}
+    except TraccarError as e:
+        raise HTTPException(502, str(e))
+    finally:
+        await client.aclose()
+    out = []
+    for v in vehicles:
+        d, pos = devices.get(v.traccar_device_id), positions.get(v.traccar_device_id)
+        out.append({
+            "vehicle_id": str(v.id), "registration": v.registration, "name": v.name,
+            "status": classify_status(d.get("status") if d else None, pos, bool(d and d.get("disabled"))),
+            "connectivity": (d or {}).get("status", "unknown"),  # from Traccar status, not fix time
+            "last_device_update": (d or {}).get("lastUpdate"),
+            "lat": pos.lat if pos else None, "lon": pos.lon if pos else None,
+            # Traccar fills `address` only when reverse geocoding is enabled on the server. We pass it on
+            # as-is rather than guessing a road name from coordinates.
+            "road": None, "address": pos.address if pos else None,
+            "speed_kmh": pos.speed_kmh if pos else None, "course": pos.course if pos else None,
+            "ignition": pos.ignition if pos else None,  # None = not reported by device
+            "battery_level": pos.battery_level if pos else None,
+            "last_fix": pos.fix_time.isoformat() if pos and pos.fix_time else None,
+            "is_demo": False,
+        })
+    return out
+
+
+# ---------- fuel ----------
+class FuelIn(BaseModel):
+    vehicle_id: uuid.UUID
+    driver_id: uuid.UUID | None = None
+    occurred_at: datetime
+    litres: float = Field(gt=0)
+    price_per_litre: float | None = Field(default=None, ge=0)
+    total_cost: float | None = Field(default=None, ge=0)
+    currency: str = Field(min_length=3, max_length=3)
+    station: str | None = None
+    odometer_km: float | None = Field(default=None, ge=0)
+    notes: str | None = None
+
+
+@router.post("/fuel", status_code=201, tags=["fuel"])
+def add_fuel(body: FuelIn, p: Principal = Depends(tenant(Role.fleet_manager)), db: Session = Depends(get_db)):
+    v = db.scalar(select(Vehicle).where(Vehicle.id == body.vehicle_id, Vehicle.organization_id == p.org_id))
+    if v is None:
+        raise HTTPException(404, "Vehicle not found")
+    cost = body.total_cost
+    if cost is None and body.price_per_litre is not None:
+        cost = round(body.litres * body.price_per_litre, 2)  # derived from the user's own inputs, no FX involved
+    data = body.model_dump(exclude={"total_cost"})
+    data["currency"] = data["currency"].upper()
+    tx = FuelTransaction(organization_id=p.org_id, total_cost=cost, source=FuelSource.purchased, **data)
+    db.add(tx)
+    db.flush()
+    audit(db, p, "fuel_create", "fuel_transaction", str(tx.id))
+    db.commit()
+    return {"id": str(tx.id), "source": "purchased", "total_cost": cost, "currency": tx.currency}
+
+
+@router.get("/fuel/summary", tags=["fuel"])
+def fuel_summary(start: datetime, end: datetime, p: Principal = Depends(tenant()), db: Session = Depends(get_db)):
+    """Per-currency totals. Currencies are never summed together and no FX rate is invented."""
+    rows = db.execute(select(FuelTransaction.currency, func.sum(FuelTransaction.litres),
+                             func.sum(FuelTransaction.total_cost), func.count())
+                      .where(FuelTransaction.organization_id == p.org_id,
+                             FuelTransaction.occurred_at >= start, FuelTransaction.occurred_at < end)
+                      .group_by(FuelTransaction.currency)).all()
+    return {"source": "purchased", "by_currency": [
+        {"currency": c, "litres": float(l or 0), "cost": float(t) if t is not None else None, "refuels": n}
+        for c, l, t, n in rows]}

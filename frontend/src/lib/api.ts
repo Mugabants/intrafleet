@@ -1,0 +1,121 @@
+// Empty = same origin: requests go to /api/v1 on this site and next.config.mjs proxies them to FastAPI.
+// Set NEXT_PUBLIC_API_URL only if the browser must call the backend directly on another address.
+export const API = process.env.NEXT_PUBLIC_API_URL ?? "";
+
+export type VehicleStatus = "moving" | "idling" | "parked" | "offline" | "unknown" | "inactive";
+
+export type LiveVehicle = {
+  vehicle_id: string;
+  registration: string;
+  name: string | null;
+  status: VehicleStatus;
+  connectivity: string;
+  last_device_update: string | null;
+  lat: number | null;
+  lon: number | null;
+  /** Road the vehicle is on, when known (demo routes carry OSM road names). */
+  road?: string | null;
+  /** Traccar reverse-geocoded address; only present when geocoding is enabled on the Traccar server. */
+  address?: string | null;
+  speed_kmh: number | null;
+  course: number | null;
+  ignition: boolean | null;
+  battery_level: number | null;
+  last_fix: string | null;
+  is_demo?: boolean;
+};
+
+export type FuelSummary = {
+  source: "purchased";
+  by_currency: { currency: string; litres: number; cost: number | null; refuels: number }[];
+};
+
+export class ApiError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+  }
+}
+
+// The short-lived access token lives in memory only (not localStorage) to limit XSS exposure.
+// The refresh token is an httpOnly cookie set by the backend, which JavaScript cannot read.
+// After a reload, restoreSession() trades that cookie for a new access token, so users stay signed in.
+let accessToken: string | null = null;
+export const setToken = (t: string | null) => {
+  accessToken = t;
+};
+export const hasToken = () => accessToken !== null;
+
+// One refresh at a time: refresh tokens are single-use, so parallel refreshes would knock each other out.
+let refreshing: Promise<boolean> | null = null;
+
+export function restoreSession(): Promise<boolean> {
+  refreshing ??= (async () => {
+    try {
+      const res = await fetch(`${API}/api/v1/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!res.ok) return false;
+      const body = (await res.json()) as { access_token: string };
+      setToken(body.access_token);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+}
+
+async function send(path: string, init: RequestInit) {
+  return fetch(`${API}/api/v1${path}`, {
+    ...init,
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      ...init.headers,
+    },
+  });
+}
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let res = await send(path, init);
+  // Access tokens expire after a few minutes: renew from the cookie once and retry.
+  if (res.status === 401 && !path.startsWith("/auth/") && (await restoreSession())) {
+    res = await send(path, init);
+  }
+  if (!res.ok) {
+    let detail = "";
+    try {
+      const body = (await res.json()) as { detail?: unknown };
+      if (typeof body.detail === "string") detail = body.detail;
+    } catch {
+      /* no JSON body */
+    }
+    if (res.status === 401) throw new ApiError(detail || "Please sign in again", 401);
+    throw new ApiError(detail || `Request failed (${res.status})`, res.status);
+  }
+  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
+export async function login(email: string, password: string) {
+  const r = await api<{ access_token: string }>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  setToken(r.access_token);
+}
+
+export async function logout() {
+  setToken(null);
+  try {
+    await fetch(`${API}/api/v1/auth/logout`, { method: "POST", credentials: "include" });
+  } catch {
+    /* offline: the cookie still expires on its own */
+  }
+}
+
+export type Me = { email: string | null; full_name: string | null; role: string | null; organization: string | null; is_demo: boolean };

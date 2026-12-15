@@ -1,0 +1,45 @@
+# Production overrides. Run on the server from the project folder:
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d --build
+# Needs Docker Compose 2.24 or newer (for !reset / !override). See docs/DEPLOY.md.
+
+services:
+  db:
+    ports: !reset []
+
+  traccar:
+    ports: !override
+      - "127.0.0.1:8082:8082"  # admin website: reach it through an SSH tunnel only
+      - "5027:5027"            # Teltonika (TCP)
+      - "5027:5027/udp"        # Teltonika (UDP)
+    environment:
+      PROTOCOLS_ENABLE: teltonika
+
+  backend:
+    ports: !reset []
+    environment:
+      ENVIRONMENT: production
+      DEMO_MODE: "false"
+      CORS_ORIGINS: https://${APP_DOMAIN:?Set APP_DOMAIN in .env}
+
+  frontend:
+    ports: !reset []
+
+  # HTTPS in front of the website and API, with certificates from Let's Encrypt.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [frontend, backend]
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

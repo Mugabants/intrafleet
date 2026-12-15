@@ -1,0 +1,85 @@
+# Intrafleet: Postgres, Traccar (GPS server), API and website.
+# Local:       docker compose up -d db traccar        (then run backend + frontend as in README)
+# Everything:  docker compose up -d --build
+# Production:  see docs/DEPLOY.md (adds deploy/docker-compose.prod.yml on top of this file)
+#
+# Values like ${POSTGRES_PASSWORD} come from the .env file next to this one (copy .env.example).
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: intrafleet
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-intrafleet}
+      POSTGRES_DB: intrafleet
+    volumes: [pgdata:/var/lib/postgresql/data]
+    # No published port: Traccar and the API reach Postgres inside Docker.
+    # For a SQL shell:  docker compose exec db psql -U intrafleet
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U intrafleet"]
+      interval: 5s
+      retries: 10
+
+  # One-off job: creates Traccar's own database and login inside the same Postgres.
+  # Safe on every start, and works on an existing database volume too.
+  traccar-db-init:
+    image: postgres:16
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      POSTGRES_USER: intrafleet
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-intrafleet}
+      POSTGRES_DB: intrafleet
+      TRACCAR_DB_PASSWORD: ${TRACCAR_DB_PASSWORD:?Set TRACCAR_DB_PASSWORD in .env}
+    volumes: ["./deploy/postgres/traccar-db-init.sh:/traccar-db-init.sh:ro"]
+    entrypoint: ["sh", "/traccar-db-init.sh"]
+    restart: "no"
+
+  traccar:
+    image: traccar/traccar:6
+    restart: unless-stopped
+    depends_on:
+      traccar-db-init: {condition: service_completed_successfully}
+    environment:
+      # Settings below override conf/traccar.xml inside the image (Traccar maps database.url -> DATABASE_URL).
+      CONFIG_USE_ENVIRONMENT_VARIABLES: "true"
+      DATABASE_DRIVER: org.postgresql.Driver
+      DATABASE_URL: jdbc:postgresql://db:5432/traccar
+      DATABASE_USER: traccar
+      DATABASE_PASSWORD: ${TRACCAR_DB_PASSWORD:?Set TRACCAR_DB_PASSWORD in .env}
+      # Only listen for what we use: Teltonika trackers (5027) and the Traccar Client phone app (5055, for testing).
+      PROTOCOLS_ENABLE: teltonika,osmand
+      LOGGER_CONSOLE: "true"
+    volumes: [traccar-data:/opt/traccar/data, traccar-logs:/opt/traccar/logs]
+    ports:
+      - "127.0.0.1:8082:8082"  # Traccar admin website: this PC only
+      - "5027:5027"            # Teltonika (TCP)
+      - "5027:5027/udp"        # Teltonika (UDP)
+      - "5055:5055"            # Traccar Client phone app
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://intrafleet:${POSTGRES_PASSWORD:-intrafleet}@db:5432/intrafleet
+      TRACCAR_BASE_URL: http://traccar:8082/api
+    depends_on:
+      db: {condition: service_healthy}
+      traccar: {condition: service_started}
+    ports: ["127.0.0.1:8000:8000"]
+    command: sh -c "python -m app.init_db && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"
+
+  frontend:
+    build:
+      context: ./frontend
+      args: {BACKEND_URL: "http://backend:8000"}
+    restart: unless-stopped
+    depends_on: [backend]
+    ports: ["127.0.0.1:3000:3000"]
+
+volumes:
+  pgdata:
+  traccar-data:
+  traccar-logs:
