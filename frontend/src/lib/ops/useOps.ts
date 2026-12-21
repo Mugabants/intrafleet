@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, api, type FuelSummary, type LiveVehicle } from "@/lib/api";
+import type { Trails } from "@/lib/useTrails";
 import { buildOps } from "./demoOps";
 
 export const POLL_MS = Number(process.env.NEXT_PUBLIC_LIVE_INTERVAL_MS ?? 5000);
@@ -14,6 +15,17 @@ export function useLiveFleet(enabled = true) {
     refetchInterval: POLL_MS,
     refetchIntervalInBackground: false,
     enabled,
+    retry: (n, e) => !(e instanceof ApiError && e.status === 401) && n < 2,
+  });
+}
+
+/** Every point Traccar recorded in the last half hour, so the line follows the road between map refreshes. */
+export function useFleetTrails() {
+  return useQuery({
+    queryKey: ["fleet-trails"],
+    queryFn: () => api<Trails>("/fleet/trails?minutes=30"),
+    refetchInterval: POLL_MS,
+    refetchIntervalInBackground: false,
     retry: (n, e) => !(e instanceof ApiError && e.status === 401) && n < 2,
   });
 }

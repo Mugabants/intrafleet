@@ -6,7 +6,7 @@ import { useOpsTheme } from "@/lib/ops/theme";
 import { StatusFilter, VehicleDetail, VehicleList, VehicleSheet } from "@/components/fleet";
 import type { VehicleStatus } from "@/lib/api";
 import { useFleetRecords } from "@/lib/ops/fleetRecords";
-import { POLL_MS, useLiveFleet, useNow } from "@/lib/ops/useOps";
+import { POLL_MS, useFleetTrails, useLiveFleet, useNow } from "@/lib/ops/useOps";
 import { useTrails } from "@/lib/useTrails";
 
 function LiveFleet() {
@@ -27,7 +27,7 @@ function LiveFleet() {
   }, [fromSearch]);
 
   const vehicles = useMemo(() => live.data ?? [], [live.data]);
-  const trails = useTrails(live.data);
+  const trails = useTrails(live.data, undefined, useFleetTrails().data);
   const isDemo = vehicles.some((x) => x.is_demo);
   const selected = vehicles.find((v) => v.vehicle_id === selectedId) ?? null;
   const driver = selected ? rec.driverByVehicle.get(selected.vehicle_id)?.full_name ?? null : undefined;

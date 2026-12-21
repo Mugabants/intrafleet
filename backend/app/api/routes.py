@@ -1,6 +1,7 @@
 """Auth, vehicles, live fleet, fuel. All tenant routes scope by principal.org_id."""
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
@@ -18,7 +19,8 @@ from app.core.config import get_settings
 from app.db import get_db
 from app.models import (FuelSource, FuelTransaction, Membership, Organization, RefreshToken, Role, User, Vehicle)
 from app.traccar.client import TraccarClient, TraccarError
-from app.traccar.normalise import classify_status, normalise_position
+from app.traccar.normalise import (TRAVEL_WINDOW, NormPosition, classify_status, needs_travel_check,
+                                   normalise_position, trail_points, travelled_m)
 
 router = APIRouter()
 
@@ -204,6 +206,16 @@ def deactivate_vehicle(vehicle_id: uuid.UUID, p: Principal = Depends(tenant(Role
 
 
 # ---------- live fleet ----------
+async def _recent_travel(client: TraccarClient, pos: NormPosition) -> float | None:
+    """Metres covered just before the latest fix; None (judge by speed alone) if Traccar can't say."""
+    try:
+        rows = await client.position_history(pos.device_id, pos.fix_time - TRAVEL_WINDOW,
+                                             pos.fix_time + timedelta(seconds=1))
+    except TraccarError:
+        return None
+    return travelled_m(pos, [x for x in map(normalise_position, rows) if x])
+
+
 @router.get("/fleet/live", tags=["fleet"])
 async def fleet_live(p: Principal = Depends(tenant()), db: Session = Depends(get_db)):
     """Live status ONLY for this org's vehicles. Device ids come from our DB, never from the request."""
@@ -220,6 +232,9 @@ async def fleet_live(p: Principal = Depends(tenant()), db: Session = Depends(get
     try:
         devices = {d["id"]: d for d in await client.devices() if d["id"] in ids}
         positions = {x.device_id: x for x in (normalise_position(r) for r in await client.positions(ids)) if x}
+        slow = [x for x in positions.values() if x.device_id in ids and needs_travel_check(x)]
+        travelled = dict(zip([x.device_id for x in slow],
+                             await asyncio.gather(*(_recent_travel(client, x) for x in slow))))
     except TraccarError as e:
         raise HTTPException(502, str(e))
     finally:
@@ -227,22 +242,50 @@ async def fleet_live(p: Principal = Depends(tenant()), db: Session = Depends(get
     out = []
     for v in vehicles:
         d, pos = devices.get(v.traccar_device_id), positions.get(v.traccar_device_id)
+        state = classify_status(d.get("status") if d else None, pos, bool(d and d.get("disabled")),
+                                travelled.get(v.traccar_device_id))
+        speed = pos.speed_kmh if pos else None
+        if speed is not None and state in ("parked", "idling"):
+            speed = 0.0  # GPS jitter, not movement
         out.append({
             "vehicle_id": str(v.id), "registration": v.registration, "name": v.name,
-            "status": classify_status(d.get("status") if d else None, pos, bool(d and d.get("disabled"))),
+            "status": state,
             "connectivity": (d or {}).get("status", "unknown"),  # from Traccar status, not fix time
             "last_device_update": (d or {}).get("lastUpdate"),
             "lat": pos.lat if pos else None, "lon": pos.lon if pos else None,
             # Traccar fills `address` only when reverse geocoding is enabled on the server. We pass it on
             # as-is rather than guessing a road name from coordinates.
             "road": None, "address": pos.address if pos else None,
-            "speed_kmh": pos.speed_kmh if pos else None, "course": pos.course if pos else None,
+            "speed_kmh": speed, "course": pos.course if pos else None,
             "ignition": pos.ignition if pos else None,  # None = not reported by device
             "battery_level": pos.battery_level if pos else None,
             "last_fix": pos.fix_time.isoformat() if pos and pos.fix_time else None,
             "is_demo": False,
         })
     return out
+
+
+@router.get("/fleet/trails", tags=["fleet"])
+async def fleet_trails(minutes: int = Query(30, ge=1, le=180), p: Principal = Depends(tenant()),
+                       db: Session = Depends(get_db)) -> dict[str, list[list[float]]]:
+    """Recent path of this org's vehicles: vehicle_id -> [lon, lat] points. Empty in demo mode."""
+    if get_settings().demo_mode:
+        return {}
+    by_device = {dev: str(vid) for vid, dev in db.execute(select(Vehicle.id, Vehicle.traccar_device_id).where(
+        Vehicle.organization_id == p.org_id, Vehicle.deleted_at.is_(None), Vehicle.traccar_device_id.is_not(None)))}
+    now = datetime.now(timezone.utc)
+    client = TraccarClient()
+    try:
+        rows = await client.route(list(by_device), now - timedelta(minutes=minutes), now + timedelta(minutes=1))
+    except TraccarError as e:
+        raise HTTPException(502, str(e))
+    finally:
+        await client.aclose()
+    history: dict[int, list[NormPosition]] = {}
+    for x in map(normalise_position, rows):
+        if x and x.device_id in by_device:
+            history.setdefault(x.device_id, []).append(x)
+    return {by_device[dev]: trail_points(points) for dev, points in history.items()}
 
 
 # ---------- fuel ----------

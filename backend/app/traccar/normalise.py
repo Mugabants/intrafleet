@@ -7,13 +7,21 @@ Honesty rules:
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from app.core.units import knots_to_kmh, meters_to_km
 
-MOVING_THRESHOLD_KMH = 3.0  # below this a vehicle is not considered moving (GPS drift)
+# A stationary tracker still reports small speeds from GPS jitter: a parked FMC920 showed 6-10 km/h while staying
+# within about 20 m. Slow driving has the same speeds, so between these two the distance covered decides.
+STILL_KMH = 3.0  # below this: not moving
+MOVING_THRESHOLD_KMH = 12.0  # from this: moving
+TRAVEL_WINDOW = timedelta(seconds=60)
+TRAVELLED_M = 30.0
+# With the ignition off, only a clear speed counts: the vehicle is being towed or the ignition wire isn't connected.
+MOVING_IGNITION_OFF_KMH = 25.0
 
 
 def parse_ts(value: Any) -> datetime | None:
@@ -70,11 +78,45 @@ def normalise_position(raw: dict) -> NormPosition | None:
     )
 
 
-def classify_status(device_status: str | None, pos: NormPosition | None, disabled: bool = False) -> str:
+def needs_travel_check(pos: NormPosition | None) -> bool:
+    """True when the speed alone can't tell slow driving from GPS jitter."""
+    return (pos is not None and pos.fix_time is not None and pos.ignition is not False
+            and pos.speed_kmh is not None and STILL_KMH <= pos.speed_kmh < MOVING_THRESHOLD_KMH)
+
+
+def travelled_m(latest: NormPosition, history: list[NormPosition]) -> float:
+    """Distance from the latest position to the farthest one fixed within TRAVEL_WINDOW before it."""
+    if latest.fix_time is None:
+        return 0.0
+    m_per_deg = 111_320.0
+    return max((math.hypot((p.lat - latest.lat) * m_per_deg,
+                           (p.lon - latest.lon) * m_per_deg * math.cos(math.radians(latest.lat)))
+                for p in history
+                if p.fix_time is not None and latest.fix_time - TRAVEL_WINDOW <= p.fix_time <= latest.fix_time),
+               default=0.0)
+
+
+def trail_points(history: list[NormPosition], min_step_m: float = 8.0) -> list[list[float]]:
+    """[lon, lat] line through every recorded position, oldest first, without the scribble a parked vehicle leaves."""
+    out: list[list[float]] = []
+    for p in sorted((x for x in history if x.fix_time is not None and x.valid), key=lambda x: x.fix_time):
+        if p.ignition is False and (p.speed_kmh or 0) < MOVING_IGNITION_OFF_KMH:
+            continue
+        if out:
+            dx = (p.lon - out[-1][0]) * 111_320.0 * math.cos(math.radians(p.lat))
+            if math.hypot(dx, (p.lat - out[-1][1]) * 111_320.0) < min_step_m:
+                continue
+        out.append([p.lon, p.lat])
+    return out
+
+
+def classify_status(device_status: str | None, pos: NormPosition | None, disabled: bool = False,
+                    travelled: float | None = None) -> str:
     """Return one of: offline, unknown, inactive, moving, idling, parked.
 
     `idling` requires a verified ignition=True; without ignition data a stationary
     online vehicle is reported as `parked`, never `idling`.
+    `travelled` is the recent distance in metres, used only when needs_travel_check(pos).
     """
     if disabled:
         return "inactive"
@@ -82,7 +124,10 @@ def classify_status(device_status: str | None, pos: NormPosition | None, disable
         return "offline" if device_status == "offline" else "unknown"
     if pos is None:
         return "unknown"
-    if pos.speed_kmh is not None and pos.speed_kmh >= MOVING_THRESHOLD_KMH:
+    threshold = MOVING_IGNITION_OFF_KMH if pos.ignition is False else MOVING_THRESHOLD_KMH
+    if pos.speed_kmh is not None and pos.speed_kmh >= threshold:
+        return "moving"
+    if needs_travel_check(pos) and travelled is not None and travelled >= TRAVELLED_M:
         return "moving"
     if pos.ignition is True:
         return "idling"

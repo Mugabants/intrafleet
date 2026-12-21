@@ -60,6 +60,9 @@ class TraccarClient:
             return await self._get("/positions")
         return await self._get("/positions", {"deviceId": device_ids})
 
+    async def position_history(self, device_id: int, start: datetime, end: datetime) -> list[dict]:
+        return await self._get("/positions", {"deviceId": device_id, "from": _iso(start), "to": _iso(end)})
+
     async def _report(self, kind: str, device_ids: list[int], start: datetime, end: datetime,
                       extra: dict | None = None) -> list[dict]:
         if not device_ids:

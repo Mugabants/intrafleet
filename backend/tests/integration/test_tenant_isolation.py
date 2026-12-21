@@ -91,3 +91,23 @@ def test_login_rate_limited(env):
     for _ in range(5):
         assert c.post("/api/v1/auth/login", json={"email": "a@x.io", "password": "wrong"}).status_code == 401
     assert c.post("/api/v1/auth/login", json={"email": "a@x.io", "password": "pw-A-12345"}).status_code == 429
+
+
+def test_trails_only_cover_own_vehicles(env, monkeypatch):
+    from app.traccar.client import TraccarClient
+    c, i = env
+    ha, hb = hdr(i["ua"], i["a"], "company_admin"), hdr(i["ub"], i["b"], "company_admin")
+    vid = c.post("/api/v1/vehicles", json={"registration": "A1", "traccar_device_id": 5}, headers=ha).json()["id"]
+    asked = []
+
+    async def route(self, ids, start, end):
+        asked.append(ids)
+        # device 6 is someone else's: it must be dropped even if Traccar returned it
+        return [{"deviceId": d, "latitude": lat, "longitude": 31.0, "speed": 10, "valid": True, "attributes": {},
+                 "fixTime": f"2026-12-21T18:00:0{n}Z"} for d in (5, 6) for n, lat in enumerate((-17.82, -17.83))]
+
+    monkeypatch.setattr(TraccarClient, "route", route)
+    assert c.get("/api/v1/fleet/trails", headers=ha).json() == {vid: [[31.0, -17.82], [31.0, -17.83]]}
+    assert asked == [[5]]
+    assert c.get("/api/v1/fleet/trails", headers=hb).json() == {}
+    assert c.get("/api/v1/fleet/trails").status_code == 401

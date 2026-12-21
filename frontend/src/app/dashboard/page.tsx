@@ -9,7 +9,7 @@ import { BarRow, Empty, KpiStrip, PageHeader, Panel, Pill, Table, Td, fmtDate } 
 import { STATUS_COLOR, STATUS_LABEL } from "@/lib/format";
 import type { VehicleStatus } from "@/lib/api";
 import { fleetExceptions, fleetKpis, spendByCurrency, spendLines, startOfMonth, useFleetRecords } from "@/lib/ops/fleetRecords";
-import { POLL_MS, useLiveFleet } from "@/lib/ops/useOps";
+import { POLL_MS, useFleetTrails, useLiveFleet } from "@/lib/ops/useOps";
 import { money } from "@/lib/records";
 import { useTrails } from "@/lib/useTrails";
 
@@ -29,7 +29,7 @@ export default function Overview() {
   const live = useLiveFleet();
   const rec = useFleetRecords();
   const vehicles = useMemo(() => live.data ?? [], [live.data]);
-  const trails = useTrails(live.data);
+  const trails = useTrails(live.data, undefined, useFleetTrails().data);
 
   const k = fleetKpis(rec);
   const exceptions = useMemo(() => fleetExceptions(rec, live.data ?? []), [rec, live.data]);

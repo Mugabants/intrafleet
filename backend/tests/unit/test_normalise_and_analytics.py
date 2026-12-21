@@ -3,7 +3,7 @@ import math
 
 from app.analytics import engine as a
 from app.core.units import knots_to_kmh, meters_to_km
-from app.traccar.normalise import classify_status, normalise_position, normalise_trip, parse_ts
+from app.traccar.normalise import classify_status, normalise_position, normalise_trip, parse_ts, trail_points, travelled_m
 
 POS = {"deviceId": 7, "latitude": -17.8292, "longitude": 31.0522, "speed": 10.0, "course": 90,
        "fixTime": "2026-11-13T08:00:00.000+00:00", "serverTime": "2026-11-13T08:00:01Z", "valid": True,
@@ -44,6 +44,51 @@ def test_status_classification():
     assert classify_status("unknown", moving) == "unknown"
     assert classify_status("online", moving, disabled=True) == "inactive"
     assert classify_status("online", None) == "unknown"
+
+
+def _at(kmh, **attrs):
+    return normalise_position({**POS, "speed": kmh / 1.852, "attributes": attrs})
+
+
+def test_gps_jitter_on_a_stationary_vehicle_is_not_movement():
+    # Readings from a parked FMC920: 6-10 km/h while staying within about 20 m.
+    for kmh in (6, 8, 9, 10):
+        assert classify_status("online", _at(kmh, ignition=False)) == "parked"
+        assert classify_status("online", _at(kmh, ignition=True)) == "idling"
+        assert classify_status("online", _at(kmh)) == "parked"
+
+
+def test_real_movement_is_still_moving():
+    assert classify_status("online", _at(15, ignition=True)) == "moving"
+    assert classify_status("online", _at(15)) == "moving"
+    assert classify_status("online", _at(15, ignition=False)) == "parked"
+    assert classify_status("online", _at(40, ignition=False)) == "moving"  # towed, or ignition wire not connected
+
+
+def test_slow_driving_is_moving_when_distance_is_covered():
+    slow = _at(8, ignition=True)
+    assert classify_status("online", slow, travelled=80) == "moving"
+    assert classify_status("online", slow, travelled=15) == "idling"  # jitter
+    assert classify_status("online", _at(0, ignition=True), travelled=80) == "idling"  # just stopped
+    assert classify_status("online", _at(8, ignition=False), travelled=80) == "parked"
+
+
+def test_travelled_counts_only_the_last_minute():
+    def at(second, lat):
+        return normalise_position({**POS, "latitude": lat, "fixTime": f"2026-12-21T18:{second // 60:02}:{second % 60:02}Z"})
+    latest = at(120, -17.8280)
+    assert travelled_m(latest, [at(80, -17.8290), latest]) > 100
+    assert travelled_m(latest, [at(30, -17.8290), latest]) == 0  # too old to count
+    assert travelled_m(latest, []) == 0
+
+
+def test_trail_keeps_corners_and_drops_parked_jitter():
+    def at(second, lat, lon, ign=True):
+        return normalise_position({**POS, "latitude": lat, "longitude": lon, "speed": 5, "valid": True,
+                                   "attributes": {"ignition": ign}, "fixTime": f"2026-12-21T18:00:{second:02}Z"})
+    a, corner, b = at(1, -17.829, 31.05), at(5, -17.828, 31.05), at(9, -17.828, 31.051)
+    jitter = [at(20, -17.8281, 31.0511, ign=False), at(30, -17.8279, 31.0509, ign=False)]
+    assert trail_points([b, a, corner, *jitter]) == [[31.05, -17.829], [31.05, -17.828], [31.051, -17.828]]
 
 
 def test_trip_conversion():
