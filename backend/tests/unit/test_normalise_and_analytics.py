@@ -1,5 +1,6 @@
 """MOCKED-fixture unit tests (shapes follow Traccar's openapi.yaml; NOT a live Traccar integration test)."""
 import math
+from datetime import timedelta
 
 from app.analytics import engine as a
 from app.core.units import knots_to_kmh, meters_to_km
@@ -89,6 +90,15 @@ def test_trail_keeps_corners_and_drops_parked_jitter():
     a, corner, b = at(1, -17.829, 31.05), at(5, -17.828, 31.05), at(9, -17.828, 31.051)
     jitter = [at(20, -17.8281, 31.0511, ign=False), at(30, -17.8279, 31.0509, ign=False)]
     assert trail_points([b, a, corner, *jitter]) == [[31.05, -17.829], [31.05, -17.828], [31.051, -17.828]]
+
+
+def test_parked_vehicle_stays_parked_between_hourly_reports():
+    off, on = _at(0, ignition=False), _at(0, ignition=True)
+    for traccar_status in ("unknown", "offline"):
+        assert classify_status(traccar_status, off, silent_for=timedelta(minutes=65)) == "parked"
+        assert classify_status(traccar_status, off, silent_for=timedelta(minutes=75)) == "offline"
+        assert classify_status(traccar_status, on, silent_for=timedelta(minutes=15)) == traccar_status  # lost while running
+        assert classify_status(traccar_status, off) == traccar_status
 
 
 def test_trip_conversion():

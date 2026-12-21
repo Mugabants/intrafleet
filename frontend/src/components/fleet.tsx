@@ -17,6 +17,13 @@ export function StatusDot({ status, className = "" }: { status: VehicleStatus; c
   );
 }
 
+/** A parked tracker reports about once an hour, so silence in between is normal. */
+function deviceLabel(v: LiveVehicle) {
+  if (v.connectivity === "online") return "Online";
+  if (v.status === "parked") return "Parked, reports hourly";
+  return v.connectivity === "offline" || v.status === "offline" ? "Offline" : "Unknown";
+}
+
 export const FILTERABLE: VehicleStatus[] = ["moving", "idling", "parked", "offline"];
 
 export function StatusFilter({
@@ -149,7 +156,7 @@ export function VehicleDetail({
         <Row k="Speed" v={v.speed_kmh === null ? UNAVAILABLE : kmh(v.speed_kmh)} />
         <Row k="Heading" v={compass(v.course)} />
         <Row k="Ignition" mono={false} v={v.ignition === null ? "Not reported" : v.ignition ? "On" : "Off"} />
-        <Row k="Device" mono={false} v={v.connectivity === "online" ? "Online" : v.connectivity === "offline" ? "Offline" : "Unknown"} />
+        <Row k="Device" mono={false} v={deviceLabel(v)} />
         {v.battery_level !== null && <Row k="Battery" v={`${v.battery_level.toFixed(0)}%`} />}
         <Row k="Position" v={v.lat !== null && v.lon !== null ? `${v.lat.toFixed(5)}, ${v.lon.toFixed(5)}` : UNAVAILABLE} />
         <Row k="Last report" mono={false} v={ago(v.last_device_update, now)} />
@@ -242,7 +249,7 @@ export function VehicleSheet({
           <dt>Heading</dt>
           <dd className="text-right font-mono text-ops-ink">{compass(v.course)}</dd>
           <dt>Device</dt>
-          <dd className="text-right text-ops-ink">{v.connectivity === "online" ? "Online" : v.connectivity === "offline" ? "Offline" : "Unknown"}</dd>
+          <dd className="text-right text-ops-ink">{deviceLabel(v)}</dd>
           <dt>Position</dt>
           <dd className="text-right font-mono text-ops-ink">
             {v.lat !== null && v.lon !== null ? `${v.lat.toFixed(5)}, ${v.lon.toFixed(5)}` : UNAVAILABLE}

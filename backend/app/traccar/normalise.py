@@ -20,6 +20,8 @@ STILL_KMH = 3.0  # below this: not moving
 MOVING_THRESHOLD_KMH = 12.0  # from this: moving
 TRAVEL_WINDOW = timedelta(seconds=60)
 TRAVELLED_M = 30.0
+# A parked tracker with the ignition off reports about once an hour, but Traccar calls it "unknown" after 10 minutes.
+PARKED_REPORT_GAP = timedelta(minutes=70)
 # With the ignition off, only a clear speed counts: the vehicle is being towed or the ignition wire isn't connected.
 MOVING_IGNITION_OFF_KMH = 25.0
 
@@ -111,15 +113,18 @@ def trail_points(history: list[NormPosition], min_step_m: float = 8.0) -> list[l
 
 
 def classify_status(device_status: str | None, pos: NormPosition | None, disabled: bool = False,
-                    travelled: float | None = None) -> str:
+                    travelled: float | None = None, silent_for: timedelta | None = None) -> str:
     """Return one of: offline, unknown, inactive, moving, idling, parked.
 
     `idling` requires a verified ignition=True; without ignition data a stationary
     online vehicle is reported as `parked`, never `idling`.
     `travelled` is the recent distance in metres, used only when needs_travel_check(pos).
+    `silent_for` is the time since the last report: with the ignition off, hourly reports are normal.
     """
     if disabled:
         return "inactive"
+    if device_status != "online" and pos is not None and pos.ignition is False and silent_for is not None:
+        return "parked" if silent_for <= PARKED_REPORT_GAP else "offline"
     if device_status != "online":
         return "offline" if device_status == "offline" else "unknown"
     if pos is None:

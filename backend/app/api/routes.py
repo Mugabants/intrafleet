@@ -20,7 +20,7 @@ from app.db import get_db
 from app.models import (FuelSource, FuelTransaction, Membership, Organization, RefreshToken, Role, User, Vehicle)
 from app.traccar.client import TraccarClient, TraccarError
 from app.traccar.normalise import (TRAVEL_WINDOW, NormPosition, classify_status, needs_travel_check,
-                                   normalise_position, trail_points, travelled_m)
+                                   normalise_position, parse_ts, trail_points, travelled_m)
 
 router = APIRouter()
 
@@ -242,8 +242,10 @@ async def fleet_live(p: Principal = Depends(tenant()), db: Session = Depends(get
     out = []
     for v in vehicles:
         d, pos = devices.get(v.traccar_device_id), positions.get(v.traccar_device_id)
+        last_update = parse_ts((d or {}).get("lastUpdate"))
         state = classify_status(d.get("status") if d else None, pos, bool(d and d.get("disabled")),
-                                travelled.get(v.traccar_device_id))
+                                travelled.get(v.traccar_device_id),
+                                datetime.now(timezone.utc) - last_update if last_update else None)
         speed = pos.speed_kmh if pos else None
         if speed is not None and state in ("parked", "idling"):
             speed = 0.0  # GPS jitter, not movement

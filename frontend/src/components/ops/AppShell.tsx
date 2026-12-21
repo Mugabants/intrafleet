@@ -152,7 +152,7 @@ function Sidebar({ nav, pathname, onNavigate, me }: { nav: NavItem[]; pathname: 
   const router = useRouter();
   const live = useLiveFleet();
   const vehicles = live.data ?? [];
-  const reporting = vehicles.filter((v) => v.connectivity === "online").length;
+  const reporting = vehicles.filter((v) => v.connectivity === "online" || v.status === "parked").length;
   const isDemo = vehicles.some((v) => v.is_demo) || me?.is_demo;
   return (
     <div className="flex h-full flex-col">
