@@ -18,6 +18,8 @@ Multi-tenant fleet management built on top of [Traccar](https://www.traccar.org/
 - **Teltonika trackers**: Traccar listens on port 5027 (TCP/UDP). There is a script to register a tracker against an organisation.
 - **Demo mode**: a simulated fleet, so you can try the app without hardware.
 
+A page-by-page tour with screenshots is in [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md).
+
 ## Tech stack
 
 | Layer | Tech |
