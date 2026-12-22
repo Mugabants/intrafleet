@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, EmailStr, Field, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -15,7 +15,7 @@ from app.api.team import INVITE_DAYS
 from app.core.security import create_access_token, new_refresh_token
 from app.core.text import slugify
 from app.db import get_db
-from app.models import Invitation, Membership, Organization, Role, Vehicle
+from app.models import Invitation, Membership, Organization, PlatformInvitation, RefreshToken, Role, User, Vehicle
 from app.traccar.client import TraccarClient, TraccarError
 
 router = APIRouter(prefix="/platform", tags=["platform"])
@@ -220,3 +220,76 @@ def unassign_tracker(device_id: int, p: Principal = Depends(platform_admin), db:
         audit(db, p, "tracker_unassign", "device", str(device_id), {"vehicle_id": str(old.id)})
     db.commit()
     return {"device_id": device_id, "client": None, "vehicle": None}
+
+
+# ---------- Intrafleet admins ----------
+def _admins(db: Session) -> list[User]:
+    return list(db.scalars(select(User).where(User.is_super_admin.is_(True), User.is_active.is_(True))
+                           .order_by(User.full_name)))
+
+
+def _live_admin_invites(db: Session, email: str | None = None):
+    q = select(PlatformInvitation).where(PlatformInvitation.accepted_at.is_(None), PlatformInvitation.revoked_at.is_(None))
+    if email is not None:
+        q = q.where(PlatformInvitation.email == email)
+    return db.scalars(q.order_by(PlatformInvitation.created_at.desc())).all()
+
+
+@router.get("/admins")
+def admins(p: Principal = Depends(platform_admin), db: Session = Depends(get_db)):
+    now = _now()
+    return {"admins": [{"user_id": str(u.id), "email": u.email, "full_name": u.full_name, "is_you": u.id == p.user_id}
+                       for u in _admins(db)],
+            "invitations": [{"id": str(i.id), "email": i.email, "full_name": i.full_name,
+                             "expires_at": _aware(i.expires_at).isoformat(), "expired": _aware(i.expires_at) < now}
+                            for i in _live_admin_invites(db)]}
+
+
+class AdminInviteIn(BaseModel):
+    email: EmailStr
+    full_name: str | None = Field(default=None, max_length=160)
+
+
+@router.post("/admins/invitations", status_code=201)
+def invite_admin(body: AdminInviteIn, p: Principal = Depends(platform_admin), db: Session = Depends(get_db)):
+    email = body.email.lower()
+    user = db.scalar(select(User).where(func.lower(User.email) == email))
+    if user is not None and user.is_super_admin:
+        raise HTTPException(409, "This person is already an Intrafleet admin")
+    if user is not None and db.scalar(select(Membership.id).where(Membership.user_id == user.id)):
+        raise HTTPException(409, "This person already uses a client account. Invite them with a different email.")
+    for old in _live_admin_invites(db, email):  # one live link per person
+        old.revoked_at = _now()
+    raw, hashed = new_refresh_token()
+    inv = PlatformInvitation(email=email, full_name=(body.full_name or "").strip() or None, token_hash=hashed,
+                             invited_by=p.user_id, expires_at=_now() + timedelta(days=INVITE_DAYS))
+    db.add(inv)
+    db.flush()
+    audit(db, p, "admin_invite_create", "platform_invitation", str(inv.id))
+    db.commit()
+    return {"id": str(inv.id), "email": email, "expires_at": inv.expires_at.isoformat(), "token": raw}
+
+
+@router.delete("/admins/invitations/{invite_id}", status_code=204)
+def revoke_admin_invite(invite_id: uuid.UUID, p: Principal = Depends(platform_admin), db: Session = Depends(get_db)):
+    inv = db.get(PlatformInvitation, invite_id)
+    if inv is None or inv.accepted_at or inv.revoked_at:
+        raise HTTPException(404, "Invitation not found")
+    inv.revoked_at = _now()
+    audit(db, p, "admin_invite_revoke", "platform_invitation", str(inv.id))
+    db.commit()
+
+
+@router.delete("/admins/{user_id}", status_code=204)
+def remove_admin(user_id: uuid.UUID, p: Principal = Depends(platform_admin), db: Session = Depends(get_db)):
+    if user_id == p.user_id:
+        raise HTTPException(409, "You can't remove yourself. Ask another admin.")
+    user = db.get(User, user_id)
+    if user is None or not user.is_super_admin:
+        raise HTTPException(404, "Admin not found")
+    if len(_admins(db)) <= 1:
+        raise HTTPException(409, "There must always be at least one Intrafleet admin")
+    user.is_super_admin = False
+    db.execute(update(RefreshToken).where(RefreshToken.user_id == user.id).values(revoked=True))
+    audit(db, p, "admin_remove", "user", str(user.id))
+    db.commit()

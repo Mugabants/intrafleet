@@ -357,3 +357,96 @@ def test_trails_start_at_assignment(env, traccar, monkeypatch):
     assert c.get(f"{API}/fleet/trails?minutes=30", headers=view(c, i, i["b"])).json() == {
         vid: [[31.0, -17.82], [31.0, -17.83]]}
     assert asked and asked[0] >= at.replace(microsecond=0) - timedelta(seconds=1)
+
+
+# ---------- task 6: Intrafleet admins ----------
+def invite_admin(c, i, email):
+    return c.post(f"{API}/platform/admins/invitations", json={"email": email, "full_name": "New Ops"},
+                  headers=hdr(i["ops"]))
+
+
+def test_invite_admin_and_accept(env):
+    c, i, _ = env
+    r = invite_admin(c, i, "new@intrafleet.io")
+    assert r.status_code == 201, r.text
+    tok = r.json()["token"]
+    seen = c.get(f"{API}/invitations/{tok}").json()
+    assert seen["role"] == "intrafleet_admin" and seen["organization"] == "Intrafleet (admin)"
+    acc = c.post(f"{API}/invitations/{tok}/accept", json={"password": "pw-newops-1234"})
+    assert acc.status_code == 200
+    h = {"Authorization": f"Bearer {acc.json()['access_token']}"}
+    assert c.get(f"{API}/auth/me", headers=h).json()["is_platform_admin"] is True
+    assert c.get(f"{API}/platform/clients", headers=h).status_code == 200
+    admins = c.get(f"{API}/platform/admins", headers=hdr(i["ops"])).json()
+    assert {a["email"] for a in admins["admins"]} == {"ops@intrafleet.io", "new@intrafleet.io"}
+    assert admins["invitations"] == []
+    assert c.post(f"{API}/invitations/{tok}/accept", json={"password": "pw-newops-1234"}).status_code == 404  # single use
+
+
+def test_admin_invite_refused_for_client_user(env):
+    c, i, _ = env
+    assert invite_admin(c, i, "admin@a.io").status_code == 409
+    assert invite_admin(c, i, "ops@intrafleet.io").status_code == 409  # already an admin
+
+
+def test_admin_invite_refused_at_accept_for_client_user(env):
+    c, i, S = env
+    tok = invite_admin(c, i, "late@x.io").json()["token"]
+    with S() as db:  # after the invite was sent, this person joined a client
+        u = User(email="late@x.io", password_hash=hash_password("pw-late-12345"), full_name="Late")
+        db.add(u); db.flush()
+        db.add(Membership(user_id=u.id, organization_id=i["b"], role=Role.viewer)); db.commit()
+    assert c.post(f"{API}/invitations/{tok}/accept", json={"password": "pw-late-12345"}).status_code == 409
+    with S() as db:
+        assert db.scalars(select(User).where(User.email == "late@x.io")).one().is_super_admin is False
+
+
+def test_new_invite_replaces_old_and_can_be_revoked(env):
+    c, i, _ = env
+    first = invite_admin(c, i, "two@intrafleet.io").json()
+    second = invite_admin(c, i, "two@intrafleet.io").json()
+    assert c.get(f"{API}/invitations/{first['token']}").status_code == 404
+    assert c.delete(f"{API}/platform/admins/invitations/{second['id']}", headers=hdr(i["ops"])).status_code == 204
+    assert c.get(f"{API}/invitations/{second['token']}").status_code == 404
+
+
+def test_cannot_remove_self_or_last_admin(env):
+    c, i, S = env
+    assert c.delete(f"{API}/platform/admins/{i['ops']}", headers=hdr(i["ops"])).status_code == 409
+    with S() as db:
+        two = User(email="two@intrafleet.io", password_hash="x", full_name="Two", is_super_admin=True)
+        db.add(two); db.commit(); two_id = two.id
+    assert c.delete(f"{API}/platform/admins/{two_id}", headers=hdr(i["ops"])).status_code == 204
+    # ops is now the last admin: even another admin couldn't remove them, and two has lost access
+    assert c.delete(f"{API}/platform/admins/{i['ops']}", headers=hdr(two_id)).status_code == 403
+
+
+def test_removed_admin_loses_access(env):
+    c, i, S = env
+    with S() as db:
+        two = User(email="two@intrafleet.io", password_hash="x", full_name="Two", is_super_admin=True)
+        db.add(two); db.commit(); two_id = two.id
+    old = hdr(two_id)
+    assert c.get(f"{API}/platform/clients", headers=old).status_code == 200
+    c.delete(f"{API}/platform/admins/{two_id}", headers=hdr(i["ops"]))
+    assert c.get(f"{API}/platform/clients", headers=old).status_code in (401, 403)
+
+
+def test_last_admin_rule_counts_only_active_admins(env):
+    c, i, S = env
+    with S() as db:
+        two = User(email="two@intrafleet.io", password_hash="x", full_name="Two", is_super_admin=True)
+        gone = User(email="gone@intrafleet.io", password_hash="x", full_name="Gone", is_super_admin=True,
+                    is_active=False)
+        db.add_all([two, gone]); db.commit(); two_id = two.id
+    assert c.delete(f"{API}/platform/admins/{two_id}", headers=hdr(i["ops"])).status_code == 204
+    assert c.delete(f"{API}/platform/admins/{i['ops']}", headers=hdr(i["ops"])).status_code == 409
+
+
+def test_client_admin_cannot_invite_admin(env):
+    c, i, _ = env
+    ha = hdr(i["ca"], i["a"], "company_admin")
+    assert c.post(f"{API}/platform/admins/invitations", json={"email": "x@x.io"}, headers=ha).status_code == 403
+    assert c.get(f"{API}/platform/admins", headers=ha).status_code == 403
+    assert c.post(f"{API}/team/invitations", json={"email": "x@x.io", "role": "super_admin"},
+                  headers=ha).status_code == 422

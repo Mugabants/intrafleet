@@ -18,7 +18,7 @@ from app.core.config import get_settings
 from app.core.security import (create_access_token, hash_password, hash_refresh, login_throttle, new_refresh_token,
                                verify_password)
 from app.db import get_db
-from app.models import Invitation, Membership, Organization, RefreshToken, Role, User
+from app.models import Invitation, Membership, Organization, PlatformInvitation, RefreshToken, Role, User
 
 router = APIRouter()
 
@@ -141,8 +141,14 @@ def revoke_invite(invite_id: uuid.UUID, p: Principal = Depends(tenant(ADMIN)), d
 
 
 # ---------- invitations (invitee side, no sign-in needed) ----------
-def _live_invite(db: Session, token: str) -> Invitation:
-    inv = db.scalar(select(Invitation).where(Invitation.token_hash == hash_refresh(token)))
+PLATFORM_INVITE_ORG = "Intrafleet (admin)"
+
+
+def _live_invite(db: Session, token: str) -> Invitation | PlatformInvitation:
+    """A client invitation, or an invitation to become an Intrafleet admin."""
+    h = hash_refresh(token)
+    inv = (db.scalar(select(Invitation).where(Invitation.token_hash == h))
+           or db.scalar(select(PlatformInvitation).where(PlatformInvitation.token_hash == h)))
     # one message for unknown, used, revoked and expired links: nothing to learn by guessing
     if inv is None or inv.accepted_at or inv.revoked_at or _aware(inv.expires_at) < _now():
         raise HTTPException(404, "This invitation link is invalid or has expired. Ask your admin for a new one.")
@@ -152,9 +158,13 @@ def _live_invite(db: Session, token: str) -> Invitation:
 @router.get("/invitations/{token}", tags=["team"])
 def view_invite(token: str, db: Session = Depends(get_db)):
     inv = _live_invite(db, token)
+    exists = _user_by_email(db, inv.email) is not None
+    if isinstance(inv, PlatformInvitation):
+        return {"organization": PLATFORM_INVITE_ORG, "email": inv.email, "full_name": inv.full_name,
+                "role": "intrafleet_admin", "account_exists": exists}
     org = db.get(Organization, inv.organization_id)
     return {"organization": org.name if org else None, "email": inv.email, "full_name": inv.full_name,
-            "role": inv.role.value, "account_exists": _user_by_email(db, inv.email) is not None}
+            "role": inv.role.value, "account_exists": exists}
 
 
 class AcceptIn(BaseModel):
@@ -167,7 +177,11 @@ def accept_invite(token: str, body: AcceptIn, request: Request, response: Respon
     from app.api.routes import TokenOut, _set_refresh_cookie  # shared with /auth/login
 
     inv = _live_invite(db, token)
+    platform = isinstance(inv, PlatformInvitation)
     user = _user_by_email(db, inv.email)
+    if platform and user is not None and db.scalar(select(Membership.id).where(Membership.user_id == user.id)):
+        # an Intrafleet admin can't also be a client user: they'd lose their normal client access
+        raise HTTPException(409, "This email already uses a client account, so it can't become an Intrafleet admin.")
     if user is None:
         name = (body.full_name or inv.full_name or "").strip()
         if not name:
@@ -186,14 +200,20 @@ def accept_invite(token: str, body: AcceptIn, request: Request, response: Respon
             login_throttle.record_failure(key)
             raise HTTPException(401, "Wrong password for this account")
         login_throttle.reset(key)
-    if not db.scalar(select(Membership.id).where(Membership.user_id == user.id,
-                                                 Membership.organization_id == inv.organization_id)):
-        db.add(Membership(user_id=user.id, organization_id=inv.organization_id, role=inv.role))
+    if platform:
+        user.is_super_admin = True
+        org_id, role = None, Role.super_admin
+    else:
+        if not db.scalar(select(Membership.id).where(Membership.user_id == user.id,
+                                                     Membership.organization_id == inv.organization_id)):
+            db.add(Membership(user_id=user.id, organization_id=inv.organization_id, role=inv.role))
+        org_id, role = inv.organization_id, inv.role
     inv.accepted_at = _now()
     raw, hashed = new_refresh_token()
     db.add(RefreshToken(user_id=user.id, token_hash=hashed,
                         expires_at=_now() + timedelta(days=get_settings().refresh_token_days)))
-    audit(db, Principal(user.id, inv.organization_id, inv.role), "invite_accept", "invitation", str(inv.id))
+    audit(db, Principal(user.id, org_id, role), "admin_invite_accept" if platform else "invite_accept",
+          "invitation", str(inv.id))
     db.commit()
     _set_refresh_cookie(response, raw)
-    return TokenOut(access_token=create_access_token(user.id, inv.organization_id, inv.role.value), refresh_token=raw)
+    return TokenOut(access_token=create_access_token(user.id, org_id, role.value), refresh_token=raw)
