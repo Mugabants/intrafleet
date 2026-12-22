@@ -284,3 +284,76 @@ def test_trackers_routes_refused_for_client_roles(env, traccar):
         assert c.post(f"{API}/platform/trackers/6/assign", json={"organization_id": str(i["a"]), "registration": "Q"},
                       headers=h).status_code == 403
         assert c.post(f"{API}/platform/trackers/6/unassign", headers=h).status_code == 403
+
+
+# ---------- task 5: client limits and history start ----------
+OLD_FIX = "2020-01-01T08:00:00Z"  # long before any assignment made in a test
+
+
+def test_deactivate_frees_tracker(env, traccar):
+    c, i, S = env
+    assign(c, i, 5, organization_id=i["a"], registration="T1")
+    vid = next(v["id"] for v in c.get(f"{API}/vehicles", headers=view(c, i, i["a"])).json() if v["registration"] == "T1")
+    assert c.delete(f"{API}/vehicles/{vid}", headers=hdr(i["ca"], i["a"], "company_admin")).status_code == 204
+    rows = {t["device_id"]: t for t in c.get(f"{API}/platform/trackers", headers=hdr(i["ops"])).json()}
+    assert rows[5]["client"] is None
+    with S() as db:
+        row = db.scalars(select(AuditLog).where(AuditLog.action == "vehicle_deactivate")).one()
+    assert row.detail.get("freed_device") == 5
+
+
+def _fake_positions(monkeypatch, fix_time):
+    from app.traccar.client import TraccarClient
+    pos = {"deviceId": 5, "latitude": -17.8, "longitude": 31.0, "speed": 0, "course": 0, "valid": True,
+           "fixTime": fix_time, "serverTime": fix_time, "attributes": {"ignition": False}}
+
+    async def positions(self, ids=None):
+        return [pos]
+
+    async def history(self, device_id, start, end):
+        return [pos]
+
+    monkeypatch.setattr(TraccarClient, "positions", positions)
+    monkeypatch.setattr(TraccarClient, "position_history", history)
+
+
+def test_live_hides_position_from_before_assignment(env, traccar, monkeypatch):
+    c, i, _ = env
+    assign(c, i, 5, organization_id=i["b"], registration="T1")
+    _fake_positions(monkeypatch, OLD_FIX)
+    row = next(v for v in c.get(f"{API}/fleet/live", headers=view(c, i, i["b"])).json() if v["registration"] == "T1")
+    assert row["lat"] is None and row["lon"] is None and row["last_fix"] is None
+
+
+def test_live_shows_position_after_assignment(env, traccar, monkeypatch):
+    c, i, _ = env
+    assign(c, i, 5, organization_id=i["b"], registration="T1")
+    _fake_positions(monkeypatch, "2099-01-01T08:00:00Z")
+    row = next(v for v in c.get(f"{API}/fleet/live", headers=view(c, i, i["b"])).json() if v["registration"] == "T1")
+    assert row["lat"] == -17.8
+
+
+def test_trails_start_at_assignment(env, traccar, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from app.traccar.client import TraccarClient
+    c, i, S = env
+    assign(c, i, 5, organization_id=i["b"], registration="T1")
+    with S() as db:
+        v = db.scalars(select(Vehicle).where(Vehicle.traccar_device_id == 5)).one()
+        v.tracker_assigned_at = datetime.now(timezone.utc) - timedelta(minutes=10)
+        db.commit()
+        vid, at = str(v.id), v.tracker_assigned_at
+    fmt = lambda dt: dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    asked = []
+
+    async def route(self, ids, start, end):
+        asked.append(start)
+        return [{"deviceId": 5, "latitude": lat, "longitude": 31.0, "speed": 10, "valid": True, "attributes": {},
+                 "fixTime": fmt(t)} for lat, t in ((-17.81, at - timedelta(minutes=5)), (-17.82, at + timedelta(minutes=1)),
+                                                   (-17.83, at + timedelta(minutes=2)))]
+
+    monkeypatch.setattr(TraccarClient, "route", route)
+    assert c.get(f"{API}/fleet/trails?minutes=30", headers=view(c, i, i["b"])).json() == {
+        vid: [[31.0, -17.82], [31.0, -17.83]]}
+    assert asked and asked[0] >= at.replace(microsecond=0) - timedelta(seconds=1)

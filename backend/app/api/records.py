@@ -193,13 +193,10 @@ def update_vehicle(vehicle_id: uuid.UUID, body: VehiclePatch, p: Principal = Dep
                                                    Vehicle.registration == changes["registration"]))
         if clash:
             raise HTTPException(409, "Another vehicle already has this registration")
-    if "traccar_device_id" in changes and changes["traccar_device_id"] != v.traccar_device_id:
-        # re-pointing a vehicle at a tracker is an admin decision (it changes whose positions we show)
-        if p.role not in (Role.company_admin, Role.super_admin):
-            raise HTTPException(403, "Only a company admin can change the tracker")
-        dev = changes["traccar_device_id"]
-        if dev is not None and db.scalar(select(Vehicle.id).where(Vehicle.traccar_device_id == dev, Vehicle.id != v.id)):
-            raise HTTPException(409, "Device is already allocated")
+    if "traccar_device_id" in changes:
+        # tracker ids are small sequential numbers: only Intrafleet admins link them (Admin > Trackers)
+        from app.api.routes import NO_TRACKER_LINKING
+        raise HTTPException(403, NO_TRACKER_LINKING)
     for k, val in changes.items():
         setattr(v, k, val)
     audit(db, p, "vehicle_update", "vehicle", str(v.id), {"fields": sorted(changes)})

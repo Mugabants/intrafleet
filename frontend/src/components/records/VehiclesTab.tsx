@@ -43,7 +43,6 @@ const toForm = (v?: VehicleRec): Form => ({
 
 function VehicleSheet({ editing, onClose }: { editing: VehicleRec | "new"; onClose: () => void }) {
   const isNew = editing === "new";
-  const isAdmin = useIsAdmin();
   const [f, setF] = useState<Form>(() => toForm(isNew ? undefined : editing));
   const set = (k: keyof Form) => (v: string) => setF((s) => ({ ...s, [k]: v }));
   const save = useSave<Record<string, unknown>>(isNew ? "POST" : "PATCH", () => (isNew ? "/vehicles" : `/vehicles/${editing.id}`));
@@ -64,7 +63,6 @@ function VehicleSheet({ editing, onClose }: { editing: VehicleRec | "new"; onClo
       insurance_expiry: orNull(f.insurance_expiry),
       licence_expiry: orNull(f.licence_expiry),
     };
-    if (isAdmin) body.traccar_device_id = numOrNull(f.traccar_device_id);
     if (!isNew) body.status = f.status;
     save.mutate(body, { onSuccess: onClose });
   };
@@ -99,13 +97,11 @@ function VehicleSheet({ editing, onClose }: { editing: VehicleRec | "new"; onClo
       <TextField label="Group" value={f.group_name} onChange={set("group_name")} placeholder="Depot or department" />
       <TextField label="VIN" value={f.vin} onChange={set("vin")} maxLength={32} />
       <TextField
-        label="Traccar device ID"
-        type="number"
-        step="1"
-        value={f.traccar_device_id}
-        onChange={set("traccar_device_id")}
-        disabled={!isAdmin}
-        hint={isAdmin ? "Links the vehicle to its GPS tracker." : "Only a company admin can change the tracker."}
+        label="GPS tracker"
+        value={f.traccar_device_id ? `Tracker ${f.traccar_device_id}` : "No tracker"}
+        onChange={() => {}}
+        disabled
+        hint="Trackers are fitted and linked by Intrafleet. Contact them to add or move one."
       />
       {!isNew && (
         <SelectField

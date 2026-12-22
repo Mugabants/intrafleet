@@ -139,6 +139,8 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 
 
 # ---------- vehicles ----------
+NO_TRACKER_LINKING = "Only Intrafleet admins can link trackers"
+
 class VehicleIn(BaseModel):
     registration: str = Field(min_length=1, max_length=32)
     name: str | None = None
@@ -191,10 +193,9 @@ def list_vehicles(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, g
 
 @router.post("/vehicles", response_model=VehicleOut, status_code=201, tags=["vehicles"])
 def create_vehicle(body: VehicleIn, p: Principal = Depends(tenant(Role.company_admin)), db: Session = Depends(get_db)):
-    if body.traccar_device_id is not None and db.scalar(
-            select(Vehicle.id).where(Vehicle.traccar_device_id == body.traccar_device_id)):
-        # same message regardless of which tenant owns it: do not reveal other tenants' devices
-        raise HTTPException(status.HTTP_409_CONFLICT, "Device is already allocated")
+    if body.traccar_device_id is not None:
+        # tracker ids are small sequential numbers: only Intrafleet admins link them (Admin > Trackers)
+        raise HTTPException(status.HTTP_403_FORBIDDEN, NO_TRACKER_LINKING)
     v = Vehicle(organization_id=p.org_id, **body.model_dump())
     db.add(v)
     db.flush()
@@ -209,16 +210,26 @@ def deactivate_vehicle(vehicle_id: uuid.UUID, p: Principal = Depends(tenant(Role
     if v is None:  # 404 (not 403) for other tenants' ids: no existence leak
         raise HTTPException(404, "Vehicle not found")
     close_assignment(db, v)  # the driver is free for another vehicle
+    freed = v.traccar_device_id  # and the tracker goes back to Intrafleet's unassigned list
     v.deleted_at, v.status = datetime.now(timezone.utc), "inactive"
-    audit(db, p, "vehicle_deactivate", "vehicle", str(v.id))
+    v.traccar_device_id, v.tracker_assigned_at = None, None
+    audit(db, p, "vehicle_deactivate", "vehicle", str(v.id), {"freed_device": freed} if freed else None)
     db.commit()
 
 
 # ---------- live fleet ----------
-async def _recent_travel(client: TraccarClient, pos: NormPosition) -> float | None:
+def _since(v: Vehicle, start: datetime) -> datetime:
+    """History for a vehicle starts no earlier than when it got its tracker."""
+    at = v.tracker_assigned_at
+    if at is None:
+        return start
+    return max(start, at if at.tzinfo else at.replace(tzinfo=timezone.utc))
+
+
+async def _recent_travel(client: TraccarClient, pos: NormPosition, since: datetime) -> float | None:
     """Metres covered just before the latest fix; None (judge by speed alone) if Traccar can't say."""
     try:
-        rows = await client.position_history(pos.device_id, pos.fix_time - TRAVEL_WINDOW,
+        rows = await client.position_history(pos.device_id, max(pos.fix_time - TRAVEL_WINDOW, since),
                                              pos.fix_time + timedelta(seconds=1))
     except TraccarError:
         return None
@@ -237,13 +248,16 @@ async def fleet_live(p: Principal = Depends(tenant()), db: Session = Depends(get
                                                  Vehicle.deleted_at.is_(None)).order_by(Vehicle.registration)).all()
         return simulate_live(all_v)
     ids = [v.traccar_device_id for v in vehicles]
+    since = {v.traccar_device_id: _since(v, datetime.min.replace(tzinfo=timezone.utc)) for v in vehicles}
     client = TraccarClient()
     try:
         devices = {d["id"]: d for d in await client.devices() if d["id"] in ids}
-        positions = {x.device_id: x for x in (normalise_position(r) for r in await client.positions(ids)) if x}
-        slow = [x for x in positions.values() if x.device_id in ids and needs_travel_check(x)]
+        # a fix from before the vehicle got its tracker belongs to whoever had the tracker then
+        positions = {x.device_id: x for x in (normalise_position(r) for r in await client.positions(ids))
+                     if x and x.device_id in since and x.fix_time is not None and x.fix_time >= since[x.device_id]}
+        slow = [x for x in positions.values() if needs_travel_check(x)]
         travelled = dict(zip([x.device_id for x in slow],
-                             await asyncio.gather(*(_recent_travel(client, x) for x in slow))))
+                             await asyncio.gather(*(_recent_travel(client, x, since[x.device_id]) for x in slow))))
     except TraccarError as e:
         raise HTTPException(502, str(e))
     finally:
@@ -282,19 +296,25 @@ async def fleet_trails(minutes: int = Query(30, ge=1, le=180), p: Principal = De
     """Recent path of this org's vehicles: vehicle_id -> [lon, lat] points. Empty in demo mode."""
     if get_settings().demo_mode:
         return {}
-    by_device = {dev: str(vid) for vid, dev in db.execute(select(Vehicle.id, Vehicle.traccar_device_id).where(
-        Vehicle.organization_id == p.org_id, Vehicle.deleted_at.is_(None), Vehicle.traccar_device_id.is_not(None)))}
+    vehicles = db.scalars(select(Vehicle).where(Vehicle.organization_id == p.org_id, Vehicle.deleted_at.is_(None),
+                                                Vehicle.traccar_device_id.is_not(None))).all()
+    by_device = {v.traccar_device_id: str(v.id) for v in vehicles}
     now = datetime.now(timezone.utc)
+    since = {v.traccar_device_id: _since(v, now - timedelta(minutes=minutes)) for v in vehicles}
+    # Traccar keeps to the time window; this drops anything from before a vehicle got its tracker
+    assigned = {v.traccar_device_id: _since(v, datetime.min.replace(tzinfo=timezone.utc)) for v in vehicles}
+    if not since:
+        return {}
     client = TraccarClient()
     try:
-        rows = await client.route(list(by_device), now - timedelta(minutes=minutes), now + timedelta(minutes=1))
+        rows = await client.route(list(by_device), min(since.values()), now + timedelta(minutes=1))
     except TraccarError as e:
         raise HTTPException(502, str(e))
     finally:
         await client.aclose()
     history: dict[int, list[NormPosition]] = {}
     for x in map(normalise_position, rows):
-        if x and x.device_id in by_device:
+        if x and x.device_id in by_device and x.fix_time is not None and x.fix_time >= assigned[x.device_id]:
             history.setdefault(x.device_id, []).append(x)
     return {by_device[dev]: trail_points(points) for dev, points in history.items()}
 

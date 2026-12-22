@@ -114,13 +114,15 @@ def test_cross_tenant_ids_are_not_found(env):
 
 def test_vehicle_edit_rules(env):
     c, h, _ = env
-    v = _vehicle(c, h["admin"], "V1", traccar_device_id=1)
+    v = _vehicle(c, h["admin"], "V1")
     _vehicle(c, h["admin"], "V2")
     r = c.patch(f"{API}/vehicles/{v}", json={"odometer_km": 120500, "insurance_expiry": "2027-06-30"}, headers=h["fm"])
     assert r.status_code == 200 and r.json()["odometer_km"] == 120500
     assert c.patch(f"{API}/vehicles/{v}", json={"registration": "V2"}, headers=h["fm"]).status_code == 409
     assert c.patch(f"{API}/vehicles/{v}", json={"traccar_device_id": 2}, headers=h["fm"]).status_code == 403
-    assert c.patch(f"{API}/vehicles/{v}", json={"traccar_device_id": 2}, headers=h["admin"]).status_code == 200
+    # linking trackers is for Intrafleet admins only, not even the client's own admin
+    assert c.patch(f"{API}/vehicles/{v}", json={"traccar_device_id": 2}, headers=h["admin"]).status_code == 403
+    assert c.patch(f"{API}/vehicles/{v}", json={"traccar_device_id": None}, headers=h["admin"]).status_code == 403
     assert c.patch(f"{API}/vehicles/{v}", json={"name": "x"}, headers=h["viewer"]).status_code == 403
 
 

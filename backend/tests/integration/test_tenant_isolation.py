@@ -15,7 +15,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.security import create_access_token, hash_password
 from app.db import get_db
 from app.main import app
-from app.models import Base, Membership, Organization, Role, User
+from app.models import Base, Membership, Organization, Role, User, Vehicle
 
 
 @pytest.fixture()
@@ -60,11 +60,21 @@ def test_org_b_cannot_see_or_delete_org_a_vehicle(env):
     assert len(c.get("/api/v1/vehicles", headers=ha).json()) == 1
 
 
-def test_device_cannot_be_claimed_twice_across_tenants(env):
+def test_clients_cannot_claim_trackers(env):
+    """Tracker ids are small sequential numbers: a client admin must not be able to link one themselves."""
     c, i = env
     ha, hb = hdr(i["ua"], i["a"], "company_admin"), hdr(i["ub"], i["b"], "company_admin")
-    assert c.post("/api/v1/vehicles", json={"registration": "A1", "traccar_device_id": 5}, headers=ha).status_code == 201
-    assert c.post("/api/v1/vehicles", json={"registration": "B1", "traccar_device_id": 5}, headers=hb).status_code == 409
+    assert c.post("/api/v1/vehicles", json={"registration": "A1", "traccar_device_id": 5}, headers=ha).status_code == 403
+    assert c.post("/api/v1/vehicles", json={"registration": "B1", "traccar_device_id": 5}, headers=hb).status_code == 403
+    assert c.get("/api/v1/vehicles", headers=ha).json() == []
+
+
+def test_client_cannot_set_tracker_on_update(env):
+    c, i = env
+    ha = hdr(i["ua"], i["a"], "company_admin")
+    vid = c.post("/api/v1/vehicles", json={"registration": "A1"}, headers=ha).json()["id"]
+    assert c.patch(f"/api/v1/vehicles/{vid}", json={"traccar_device_id": 5}, headers=ha).status_code == 403
+    assert c.get("/api/v1/vehicles", headers=ha).json()[0]["traccar_device_id"] is None
 
 
 def test_viewer_cannot_write(env):
@@ -97,7 +107,10 @@ def test_trails_only_cover_own_vehicles(env, monkeypatch):
     from app.traccar.client import TraccarClient
     c, i = env
     ha, hb = hdr(i["ua"], i["a"], "company_admin"), hdr(i["ub"], i["b"], "company_admin")
-    vid = c.post("/api/v1/vehicles", json={"registration": "A1", "traccar_device_id": 5}, headers=ha).json()["id"]
+    db = next(app.dependency_overrides[get_db]())  # trackers are linked by Intrafleet admins, not client routes
+    v = Vehicle(organization_id=i["a"], registration="A1", traccar_device_id=5)
+    db.add(v); db.commit()
+    vid = str(v.id)
     asked = []
 
     async def route(self, ids, start, end):
