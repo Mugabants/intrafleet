@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { IconClose } from "@/components/ops/icons";
+import { Button } from "@/components/ops/ui";
 
 const control =
   "h-9 w-full rounded-md border border-ops-line bg-ops-panel px-2.5 text-[13.5px] text-ops-ink placeholder:text-ops-faint focus:border-ops-blue focus:outline-none disabled:opacity-60";
@@ -225,5 +226,28 @@ export function ErrorNote({ error }: { error: unknown }) {
     <p role="alert" className="m-3 rounded-md bg-ops-coralsoft px-3 py-2 text-[12.5px] font-semibold text-ops-coral">
       {(error as Error).message}
     </p>
+  );
+}
+
+/** A one-time link with a copy button (invitations). */
+export function CopyLink({ link }: { link: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex gap-2">
+      <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Invitation link" className="h-9 min-w-0 flex-1 rounded-md border border-ops-line bg-ops-canvas px-2.5 font-mono text-[12px] text-ops-ink" />
+      <Button
+        variant="primary"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(link);
+            setCopied(true);
+          } catch {
+            /* clipboard blocked: the field is selectable */
+          }
+        }}
+      >
+        {copied ? "Copied" : "Copy link"}
+      </Button>
+    </div>
   );
 }

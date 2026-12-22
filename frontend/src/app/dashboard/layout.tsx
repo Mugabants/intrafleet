@@ -11,6 +11,8 @@ function Gate({ children }: { children: ReactNode }) {
   const live = useLiveFleet();
   useEffect(() => {
     if (live.error instanceof ApiError && live.error.status === 401) router.replace("/login");
+    // an Intrafleet admin who hasn't picked a client: the client pages aren't theirs to load
+    if (live.error instanceof ApiError && live.error.status === 403) router.replace("/admin");
   }, [live.error, router]);
   if (live.isLoading) {
     return (
@@ -22,7 +24,7 @@ function Gate({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  if (live.error && !live.data && !(live.error instanceof ApiError && live.error.status === 401)) {
+  if (live.error && !live.data && !(live.error instanceof ApiError && (live.error.status === 401 || live.error.status === 403))) {
     return (
       <div className="ops-root grid min-h-dvh place-items-center px-6 font-ops">
         <div role="alert" className="max-w-sm rounded-lg border border-ops-line bg-ops-panel p-6 text-sm shadow-float">

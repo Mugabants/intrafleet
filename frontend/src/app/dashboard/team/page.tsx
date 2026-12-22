@@ -1,7 +1,7 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { DeleteButton, ErrorNote, RowButton, SelectField, Sheet, TextField } from "@/components/records/form";
+import { CopyLink, DeleteButton, ErrorNote, RowButton, SelectField, Sheet, TextField } from "@/components/records/form";
 import { Button, Empty, PageHeader, Panel, Pill, Table, Td } from "@/components/ops/ui";
 import { api } from "@/lib/api";
 import { shortDate, useIsAdmin, useMe } from "@/lib/records";
@@ -23,28 +23,6 @@ const inviteLink = (token: string) => `${window.location.origin}/invite/${token}
 function useTeamWrite<T>(fn: (body: T) => Promise<unknown>) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ["team"] }) });
-}
-
-function CopyLink({ link }: { link: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="flex gap-2">
-      <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Invitation link" className="h-9 min-w-0 flex-1 rounded-md border border-ops-line bg-ops-canvas px-2.5 font-mono text-[12px] text-ops-ink" />
-      <Button
-        variant="primary"
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(link);
-            setCopied(true);
-          } catch {
-            /* clipboard blocked: the field is selectable */
-          }
-        }}
-      >
-        {copied ? "Copied" : "Copy link"}
-      </Button>
-    </div>
-  );
 }
 
 function InviteSheet({ onClose, preset }: { onClose: () => void; preset?: Invite }) {

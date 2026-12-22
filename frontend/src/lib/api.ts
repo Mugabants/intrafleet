@@ -48,13 +48,19 @@ export const hasToken = () => accessToken !== null;
 // One refresh at a time: refresh tokens are single-use, so parallel refreshes would knock each other out.
 let refreshing: Promise<boolean> | null = null;
 
+// An Intrafleet admin viewing the app as a client: kept per browser tab, so a reload stays on that client.
+const VIEWING_KEY = "viewing_client";
+const viewedClient = () => (typeof window === "undefined" ? null : window.sessionStorage.getItem(VIEWING_KEY));
+
 export function restoreSession(): Promise<boolean> {
   refreshing ??= (async () => {
     try {
+      const org = viewedClient();
       const res = await fetch(`${API}/api/v1/auth/refresh`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(org ? { organization_id: org } : {}),
       });
       if (!res.ok) return false;
       const body = (await res.json()) as { access_token: string };
@@ -109,8 +115,27 @@ export async function login(email: string, password: string) {
   setToken(r.access_token);
 }
 
+/** Intrafleet admins: switch to a client's view (or back to the Admin area with null), then reload there. */
+export async function viewAs(orgId: string | null) {
+  const r = await api<{ access_token: string }>("/platform/view", {
+    method: "POST",
+    body: JSON.stringify({ organization_id: orgId }),
+  });
+  setToken(r.access_token);
+  if (orgId) window.sessionStorage.setItem(VIEWING_KEY, orgId);
+  else window.sessionStorage.removeItem(VIEWING_KEY);
+  window.location.assign(orgId ? "/dashboard" : "/admin"); // a fresh page: no cached data from the other account
+}
+
+/** Where to go after signing in. */
+export async function homePath(): Promise<string> {
+  const me = await api<Me>("/auth/me");
+  return me.is_platform_admin && !me.viewing_client ? "/admin" : "/dashboard";
+}
+
 export async function logout() {
   setToken(null);
+  if (typeof window !== "undefined") window.sessionStorage.removeItem(VIEWING_KEY);
   try {
     await fetch(`${API}/api/v1/auth/logout`, { method: "POST", credentials: "include" });
   } catch {
@@ -118,4 +143,13 @@ export async function logout() {
   }
 }
 
-export type Me = { email: string | null; full_name: string | null; role: string | null; organization: string | null; currency: string | null; is_demo: boolean };
+export type Me = {
+  email: string | null;
+  full_name: string | null;
+  role: string | null;
+  organization: string | null;
+  currency: string | null;
+  is_demo: boolean;
+  is_platform_admin: boolean;
+  viewing_client: { id: string; name: string } | null;
+};

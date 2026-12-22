@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { Lockup } from "@/components/Logo";
-import { login, restoreSession } from "@/lib/api";
+import { homePath, login, restoreSession } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -12,7 +12,7 @@ export default function LoginPage() {
 
   // Already signed in on this browser? Go straight to the dashboard.
   useEffect(() => {
-    restoreSession().then((ok) => ok && router.replace("/dashboard"));
+    restoreSession().then(async (ok) => ok && router.replace(await homePath().catch(() => "/dashboard")));
   }, [router]);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -28,7 +28,7 @@ export default function LoginPage() {
     setError(null);
     try {
       await login(email, password);
-      router.push("/dashboard");
+      router.push(await homePath().catch(() => "/dashboard"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign in failed");
     } finally {

@@ -1,0 +1,183 @@
+"use client";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { ErrorNote, RowButton, SelectField, Sheet, TextField } from "@/components/records/form";
+import { Button, Empty, PageHeader, Panel, Pill, Table, Td } from "@/components/ops/ui";
+import { api } from "@/lib/api";
+import { useNow } from "@/lib/ops/useOps";
+import { useAdminWrite, type Client, type ClientVehicle, type Tracker } from "./shared";
+
+function ago(iso: string | null, now: number) {
+  if (!iso) return "Never";
+  const m = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));
+  if (m < 1) return "Just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+}
+
+function AddTrackerSheet({ onClose }: { onClose: () => void }) {
+  const [imei, setImei] = useState("");
+  const [model, setModel] = useState("FMC920");
+  const add = useAdminWrite(
+    (body: { imei: string; model: string | null }) => api<Tracker>("/platform/trackers", { method: "POST", body: JSON.stringify(body) }),
+    onClose,
+  );
+  const clean = imei.replace(/\s+/g, "");
+  return (
+    <Sheet
+      open
+      title="Add tracker"
+      sub="Registers it on the tracking server. It then shows as unassigned until you give it to a client."
+      onClose={onClose}
+      onSubmit={() => add.mutate({ imei: clean, model: model.trim() || null })}
+      submitLabel="Add tracker"
+      busy={add.isPending}
+      error={add.error?.message ?? (clean && !/^\d{15}$/.test(clean) ? "The IMEI is 15 digits, as shown by the tracker's getver SMS reply." : null)}
+    >
+      <TextField label="IMEI" value={imei} onChange={setImei} required wide maxLength={20} hint="15 digits, on the tracker's label or in its getver SMS reply." />
+      <TextField label="Model" value={model} onChange={setModel} wide maxLength={60} />
+    </Sheet>
+  );
+}
+
+function AssignSheet({ tracker, onClose }: { tracker: Tracker; onClose: () => void }) {
+  const clients = useQuery({ queryKey: ["platform", "clients"], queryFn: () => api<Client[]>("/platform/clients") });
+  const choices = (clients.data ?? []).filter((c) => !c.is_demo);
+  const [org, setOrg] = useState(tracker.client?.id ?? "");
+  const [mode, setMode] = useState<"new" | "existing">("new");
+  const [vehicleId, setVehicleId] = useState("");
+  const [registration, setRegistration] = useState("");
+  const [name, setName] = useState(tracker.name ?? "");
+  const vehicles = useQuery({
+    queryKey: ["platform", "client-vehicles", org],
+    queryFn: () => api<ClientVehicle[]>(`/platform/clients/${org}/vehicles`),
+    enabled: !!org,
+  });
+  const free = (vehicles.data ?? []).filter((v) => v.traccar_device_id === null);
+  const assign = useAdminWrite(
+    (body: Record<string, string | null>) =>
+      api(`/platform/trackers/${tracker.device_id}/assign`, { method: "POST", body: JSON.stringify(body) }),
+    onClose,
+  );
+  const moving = tracker.client !== null;
+  return (
+    <Sheet
+      open
+      title={moving ? `Move tracker ${tracker.imei ?? tracker.device_id}` : `Assign tracker ${tracker.imei ?? tracker.device_id}`}
+      sub={
+        moving
+          ? `Now on ${tracker.vehicle?.registration} at ${tracker.client?.name}. That vehicle stays in their account, with its records, without the tracker. The new client won't see anything from before today.`
+          : "The client will see this tracker's positions from now on."
+      }
+      onClose={onClose}
+      onSubmit={() =>
+        assign.mutate(
+          mode === "existing"
+            ? { organization_id: org, vehicle_id: vehicleId }
+            : { organization_id: org, registration: registration.trim(), name: name.trim() || null },
+        )
+      }
+      submitLabel={moving ? "Move tracker" : "Assign tracker"}
+      busy={assign.isPending}
+      error={assign.error?.message}
+    >
+      <SelectField
+        label="Client"
+        required
+        wide
+        value={org}
+        onChange={(v) => {
+          setOrg(v);
+          setVehicleId("");
+        }}
+        options={[{ value: "", label: "Choose a client" }, ...choices.map((c) => ({ value: c.id, label: c.name }))]}
+      />
+      <SelectField
+        label="Vehicle"
+        wide
+        value={mode}
+        onChange={(v) => setMode(v as "new" | "existing")}
+        options={[
+          { value: "new", label: "Add a new vehicle" },
+          { value: "existing", label: "A vehicle the client already has" },
+        ]}
+      />
+      {mode === "existing" ? (
+        <SelectField
+          label="Their vehicle"
+          required
+          wide
+          value={vehicleId}
+          onChange={setVehicleId}
+          options={[{ value: "", label: org ? (free.length ? "Choose a vehicle" : "No vehicles without a tracker") : "Choose a client first" },
+            ...free.map((v) => ({ value: v.id, label: v.name ? `${v.registration} · ${v.name}` : v.registration }))]}
+          hint="Only vehicles without a tracker are listed."
+        />
+      ) : (
+        <>
+          <TextField label="Registration" value={registration} onChange={setRegistration} required maxLength={32} />
+          <TextField label="Display name" value={name} onChange={setName} maxLength={120} placeholder="e.g. Isuzu Truck 1" />
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+export default function TrackersTab() {
+  const now = useNow(30_000);
+  const trackers = useQuery({ queryKey: ["platform", "trackers"], queryFn: () => api<Tracker[]>("/platform/trackers"), refetchInterval: 30_000 });
+  const [adding, setAdding] = useState(false);
+  const [assigning, setAssigning] = useState<Tracker | null>(null);
+  const unassign = useAdminWrite((id: number) => api(`/platform/trackers/${id}/unassign`, { method: "POST" }));
+  const rows = [...(trackers.data ?? [])].sort((a, b) => Number(a.client !== null) - Number(b.client !== null));
+  const free = rows.filter((t) => !t.client).length;
+  return (
+    <>
+      <PageHeader
+        eyebrow="Admin"
+        title="Trackers"
+        sub="Every tracker on the tracking server. Give each one to a client; moving it later keeps each client's history separate."
+        actions={<Button variant="primary" onClick={() => setAdding(true)}>Add tracker</Button>}
+      />
+      <Panel eyebrow="Devices" title={`${rows.length} trackers · ${free} unassigned`} flush>
+        <ErrorNote error={trackers.error ?? unassign.error} />
+        {trackers.isLoading ? (
+          <Empty>Loading trackers…</Empty>
+        ) : rows.length === 0 ? (
+          <Empty>No trackers yet. Add one with its IMEI.</Empty>
+        ) : (
+          <Table head={["IMEI", "Model", "Last report", "Client", ""]} minWidth={720}>
+            {rows.map((t) => (
+              <tr key={t.device_id}>
+                <Td className="font-mono text-[12.5px] text-ops-ink">{t.imei ?? t.device_id}</Td>
+                <Td>{t.model ?? "—"}</Td>
+                <Td>{ago(t.last_update, now)}</Td>
+                <Td>
+                  {t.client ? (
+                    <span>
+                      <span className="font-semibold text-ops-ink">{t.client.name}</span>
+                      <span className="text-ops-muted"> · {t.vehicle?.registration}</span>
+                    </span>
+                  ) : (
+                    <Pill tone="watch">Unassigned</Pill>
+                  )}
+                </Td>
+                <Td className="text-right">
+                  <RowButton onClick={() => setAssigning(t)}>{t.client ? "Move" : "Assign"}</RowButton>
+                  {t.client && (
+                    <RowButton tone="coral" disabled={unassign.isPending} onClick={() => unassign.mutate(t.device_id)}>
+                      Unassign
+                    </RowButton>
+                  )}
+                </Td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Panel>
+      {adding && <AddTrackerSheet onClose={() => setAdding(false)} />}
+      {assigning && <AssignSheet key={assigning.device_id} tracker={assigning} onClose={() => setAssigning(null)} />}
+    </>
+  );
+}

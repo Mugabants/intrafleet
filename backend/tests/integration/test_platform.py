@@ -450,3 +450,18 @@ def test_client_admin_cannot_invite_admin(env):
     assert c.get(f"{API}/platform/admins", headers=ha).status_code == 403
     assert c.post(f"{API}/team/invitations", json={"email": "x@x.io", "role": "super_admin"},
                   headers=ha).status_code == 422
+
+
+# ---------- task 7: data for the Assign dialog ----------
+def test_client_vehicles_for_admin_only(env):
+    c, i, S = env
+    with S() as db:
+        db.add(Vehicle(organization_id=i["a"], registration="OLD", deleted_at=__import__("datetime").datetime(2026, 1, 1)))
+        db.commit()
+    r = c.get(f"{API}/platform/clients/{i['a']}/vehicles", headers=hdr(i["ops"]))
+    assert r.status_code == 200 and [v["registration"] for v in r.json()] == ["A1"]
+    assert r.json()[0]["traccar_device_id"] is None
+    assert c.get(f"{API}/platform/clients/00000000-0000-0000-0000-000000000000/vehicles",
+                 headers=hdr(i["ops"])).status_code == 404
+    for h in client_roles(i):
+        assert c.get(f"{API}/platform/clients/{i['a']}/vehicles", headers=h).status_code == 403

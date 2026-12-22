@@ -92,6 +92,19 @@ def create_client(body: ClientIn, p: Principal = Depends(platform_admin), db: Se
             "invite": {"token": raw, "expires_at": inv.expires_at.isoformat()}}
 
 
+
+@router.get("/clients/{org_id}/vehicles")
+def client_vehicles(org_id: uuid.UUID, p: Principal = Depends(platform_admin), db: Session = Depends(get_db)):
+    """A client's active vehicles, for picking one when assigning a tracker."""
+    org = db.get(Organization, org_id)
+    if org is None or org.deleted_at is not None:
+        raise HTTPException(404, "Client not found")
+    rows = db.scalars(select(Vehicle).where(Vehicle.organization_id == org_id, Vehicle.deleted_at.is_(None))
+                      .order_by(Vehicle.registration))
+    return [{"id": str(v.id), "registration": v.registration, "name": v.name,
+             "traccar_device_id": v.traccar_device_id} for v in rows]
+
+
 # ---------- trackers ----------
 async def _devices() -> list[dict]:
     client = TraccarClient()

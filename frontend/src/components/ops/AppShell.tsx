@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { LogoMark } from "@/components/Logo";
-import { api, logout, type Me } from "@/lib/api";
+import { api, logout, viewAs, type Me } from "@/lib/api";
 import { ago } from "@/lib/format";
 import { POLL_MS, useLiveFleet, useNow, useOps } from "@/lib/ops/useOps";
 import {
@@ -20,7 +20,7 @@ type NavItem = { href: string; label: string; icon: (p: { size?: number }) => Re
 
 export const NAV_BASE = "/dashboard";
 
-function ThemeToggle() {
+export function ThemeToggle() {
   const theme = useOpsTheme();
   const dark = theme === "dark";
   return (
@@ -262,6 +262,28 @@ const TITLES: Record<string, string> = {
   team: "Team",
 };
 
+function ViewingBanner({ name }: { name: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-ops-amber/30 bg-ops-ambersoft px-3 py-2 text-[13px] text-ops-ink sm:px-5">
+      <span className="min-w-0 flex-1">
+        You&rsquo;re viewing <strong className="font-semibold">{name}</strong> as an Intrafleet admin. Changes you make are recorded under your name.
+      </span>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          viewAs(null).catch(() => setBusy(false));
+        }}
+        className="min-h-[32px] rounded-md border border-ops-line bg-ops-panel px-3 font-semibold text-ops-ink hover:bg-ops-canvas disabled:opacity-60"
+      >
+        Back to Admin
+      </button>
+    </div>
+  );
+}
+
 export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? NAV_BASE;
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/auth/me"), staleTime: 300_000, retry: false });
@@ -286,7 +308,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     { href: `${NAV_BASE}/reports`, label: "Reports", icon: IconReport },
     { href: `${NAV_BASE}/analytics`, label: "Analytics", icon: IconAnalytics },
     { href: `${NAV_BASE}/records`, label: "Records", icon: IconEdit },
-    ...(me.data?.role === "company_admin" ? [{ href: `${NAV_BASE}/team`, label: "Team", icon: IconTeam }] : []),
+    ...(me.data?.role === "company_admin" || me.data?.role === "super_admin" ? [{ href: `${NAV_BASE}/team`, label: "Team", icon: IconTeam }] : []),
   ];
   const section = pathname.replace(NAV_BASE, "").split("/").filter(Boolean)[0] ?? "";
 
@@ -333,6 +355,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             {highOpen > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-ops-coral ring-2 ring-ops-panel" aria-hidden />}
           </Link>
         </header>
+        {me.data?.viewing_client && <ViewingBanner name={me.data.viewing_client.name} />}
         <main id="ops-main" className="min-w-0 flex-1">
           {children}
         </main>
