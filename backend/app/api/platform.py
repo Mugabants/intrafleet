@@ -4,9 +4,10 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, EmailStr, Field
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel, EmailStr, Field, model_validator
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import Principal, audit, platform_admin
@@ -15,6 +16,7 @@ from app.core.security import create_access_token, new_refresh_token
 from app.core.text import slugify
 from app.db import get_db
 from app.models import Invitation, Membership, Organization, Role, Vehicle
+from app.traccar.client import TraccarClient, TraccarError
 
 router = APIRouter(prefix="/platform", tags=["platform"])
 
@@ -88,3 +90,133 @@ def create_client(body: ClientIn, p: Principal = Depends(platform_admin), db: Se
     db.commit()
     return {"id": str(org.id), "name": org.name, "slug": org.slug,
             "invite": {"token": raw, "expires_at": inv.expires_at.isoformat()}}
+
+
+# ---------- trackers ----------
+async def _devices() -> list[dict]:
+    client = TraccarClient()
+    try:
+        return await client.devices()
+    except TraccarError as e:
+        raise HTTPException(502, str(e))
+    finally:
+        await client.aclose()
+
+
+def _holders(db: Session) -> dict[int, tuple[Vehicle, Organization]]:
+    """device id -> the active vehicle that has it, and its client."""
+    rows = db.execute(select(Vehicle, Organization).join(Organization, Organization.id == Vehicle.organization_id)
+                      .where(Vehicle.deleted_at.is_(None), Vehicle.traccar_device_id.is_not(None))).all()
+    return {v.traccar_device_id: (v, o) for v, o in rows}
+
+
+def _tracker_row(d: dict, held: tuple[Vehicle, Organization] | None) -> dict:
+    v, o = held if held else (None, None)
+    return {"device_id": d["id"], "imei": d.get("uniqueId"), "name": d.get("name"), "model": d.get("model"),
+            "last_update": d.get("lastUpdate"), "status": d.get("status"),
+            "client": {"id": str(o.id), "name": o.name} if o else None,
+            "vehicle": {"id": str(v.id), "registration": v.registration} if v else None}
+
+
+@router.get("/trackers")
+async def trackers(p: Principal = Depends(platform_admin), db: Session = Depends(get_db)):
+    held = _holders(db)
+    return [_tracker_row(d, held.get(d["id"])) for d in await _devices()]
+
+
+class TrackerIn(BaseModel):
+    imei: str = Field(pattern=r"^\d{15}$")
+    model: str | None = Field(default=None, max_length=60)
+    name: str | None = Field(default=None, max_length=120)
+
+
+@router.post("/trackers", status_code=201)
+async def add_tracker(body: TrackerIn, response: Response, p: Principal = Depends(platform_admin),
+                      db: Session = Depends(get_db)):
+    """Register a tracker in Traccar by its IMEI. Returns the existing one (200) if Traccar already has it."""
+    client = TraccarClient()
+    try:
+        d = await client.find_device(body.imei)
+        if d is not None:
+            response.status_code = 200
+        else:
+            d = await client.create_device(body.imei, (body.name or "").strip() or f"Tracker {body.imei[-6:]}",
+                                           body.model)
+            audit(db, p, "tracker_add", "device", str(d["id"]))
+            db.commit()
+    except TraccarError as e:
+        raise HTTPException(502, str(e))
+    finally:
+        await client.aclose()
+    return _tracker_row(d, _holders(db).get(d["id"]))
+
+
+class AssignIn(BaseModel):
+    organization_id: uuid.UUID
+    vehicle_id: uuid.UUID | None = None  # put it on a vehicle the client already has...
+    registration: str | None = Field(default=None, min_length=1, max_length=32)  # ...or create one
+    name: str | None = Field(default=None, max_length=120)
+
+    @model_validator(mode="after")
+    def one_target(self):
+        if (self.vehicle_id is None) == (self.registration is None):
+            raise ValueError("Give either vehicle_id or registration")
+        return self
+
+
+def _free(db: Session, device_id: int, keep: Vehicle | None = None) -> Vehicle | None:
+    """Take the tracker off whichever vehicle has it (the vehicle stays, with its records). Returns that vehicle."""
+    old = db.scalar(select(Vehicle).where(Vehicle.traccar_device_id == device_id))
+    if old is not None and old is not keep:
+        old.traccar_device_id, old.tracker_assigned_at = None, None
+        db.flush()
+    return old
+
+
+@router.post("/trackers/{device_id}/assign")
+async def assign_tracker(device_id: int, body: AssignIn, p: Principal = Depends(platform_admin),
+                         db: Session = Depends(get_db)):
+    device = next((d for d in await _devices() if d["id"] == device_id), None)
+    if device is None:
+        raise HTTPException(404, "Tracker not found")
+    org = db.get(Organization, body.organization_id)
+    if org is None or org.deleted_at is not None:
+        raise HTTPException(404, "Client not found")
+    if org.is_demo:
+        raise HTTPException(409, "Demo accounts can't get real trackers")
+    if body.vehicle_id is not None:
+        target = db.scalar(select(Vehicle).where(Vehicle.id == body.vehicle_id, Vehicle.organization_id == org.id,
+                                                 Vehicle.deleted_at.is_(None)))
+        if target is None:
+            raise HTTPException(404, "Vehicle not found")
+        if target.traccar_device_id == device_id:
+            return _tracker_row(device, (target, org))
+        if target.traccar_device_id is not None:
+            raise HTTPException(409, "This vehicle already has a tracker. Unassign it first.")
+    else:
+        reg = body.registration.strip()
+        if db.scalar(select(Vehicle.id).where(Vehicle.organization_id == org.id, Vehicle.registration == reg)):
+            raise HTTPException(409, "This client already has a vehicle with that registration. Pick it instead.")
+        target = Vehicle(organization_id=org.id, registration=reg, name=(body.name or "").strip() or None)
+        db.add(target)
+    old = _free(db, device_id)
+    target.traccar_device_id, target.tracker_assigned_at = device_id, _now()
+    try:
+        db.flush()
+    except IntegrityError:  # someone else assigned it at the same moment
+        db.rollback()
+        raise HTTPException(409, "This tracker was just assigned elsewhere. Reload and try again.")
+    audit(db, p, "tracker_assign", "device", str(device_id),
+          {"organization_id": str(org.id), "vehicle_id": str(target.id),
+           "from_vehicle_id": str(old.id) if old is not None else None})
+    db.commit()
+    return _tracker_row(device, (target, org))
+
+
+@router.post("/trackers/{device_id}/unassign")
+def unassign_tracker(device_id: int, p: Principal = Depends(platform_admin), db: Session = Depends(get_db)):
+    old = _free(db, device_id)
+    if old is not None:
+        audit(db, p, "tracker_unassign", "device", str(device_id), {"vehicle_id": str(old.id)})
+    db.commit()
+    return {"device_id": device_id, "client": None, "vehicle": None}

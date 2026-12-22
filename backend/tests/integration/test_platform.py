@@ -165,3 +165,122 @@ def test_platform_clients_refused_for_client_roles(env):
         assert c.get(f"{API}/platform/clients", headers=h).status_code == 403
         assert c.post(f"{API}/platform/clients", json=body, headers=h).status_code == 403
     assert c.get(f"{API}/platform/clients").status_code == 401
+
+
+# ---------- task 4: trackers ----------
+@pytest.fixture()
+def traccar(monkeypatch):
+    """An in-memory Traccar with two devices."""
+    from app.traccar.client import TraccarClient
+    devices = [{"id": 5, "uniqueId": "866107082317872", "name": "Test car 1", "model": "FMC920", "status": "online",
+                "lastUpdate": "2026-12-22T08:00:00Z"},
+               {"id": 6, "uniqueId": "350612345678901", "name": "Spare", "model": "FMC920", "status": "offline",
+                "lastUpdate": None}]
+    created = []
+
+    async def all_devices(self):
+        return devices
+
+    async def find_device(self, imei):
+        return next((d for d in devices if d["uniqueId"] == imei), None)
+
+    async def create_device(self, imei, name, model):
+        d = {"id": 100 + len(created), "uniqueId": imei, "name": name, "model": model, "status": "offline",
+             "lastUpdate": None}
+        devices.append(d); created.append(d)
+        return d
+
+    monkeypatch.setattr(TraccarClient, "devices", all_devices)
+    monkeypatch.setattr(TraccarClient, "find_device", find_device)
+    monkeypatch.setattr(TraccarClient, "create_device", create_device)
+    return created
+
+
+def assign(c, i, device, **body):
+    return c.post(f"{API}/platform/trackers/{device}/assign", json={k: str(v) if k.endswith("_id") else v
+                                                                     for k, v in body.items()}, headers=hdr(i["ops"]))
+
+
+def test_add_tracker_creates_device_once(env, traccar):
+    c, i, _ = env
+    r = c.post(f"{API}/platform/trackers", json={"imei": "357000000000001", "model": "FMC920"}, headers=hdr(i["ops"]))
+    assert r.status_code == 201 and r.json()["imei"] == "357000000000001" and r.json()["client"] is None
+    again = c.post(f"{API}/platform/trackers", json={"imei": "357000000000001"}, headers=hdr(i["ops"]))
+    assert again.status_code == 200 and len(traccar) == 1
+    assert c.post(f"{API}/platform/trackers", json={"imei": "12345"}, headers=hdr(i["ops"])).status_code == 422
+
+
+def test_assign_creates_vehicle_in_client(env, traccar):
+    c, i, S = env
+    r = assign(c, i, 5, organization_id=i["b"], registration="AEH 2879", name="Test car 1")
+    assert r.status_code == 200, r.text
+    rows = {t["device_id"]: t for t in c.get(f"{API}/platform/trackers", headers=hdr(i["ops"])).json()}
+    assert rows[5]["client"]["name"] == "Org B" and rows[5]["vehicle"]["registration"] == "AEH 2879"
+    assert rows[6]["client"] is None
+    with S() as db:
+        v = db.scalars(select(Vehicle).where(Vehicle.traccar_device_id == 5)).one()
+    assert v.organization_id == i["b"] and v.tracker_assigned_at is not None
+
+
+def test_assign_to_existing_vehicle(env, traccar):
+    c, i, S = env
+    with S() as db:
+        a1 = db.scalars(select(Vehicle).where(Vehicle.registration == "A1")).one().id
+    assert assign(c, i, 6, organization_id=i["a"], vehicle_id=a1).status_code == 200
+    with S() as db:
+        assert db.get(Vehicle, a1).traccar_device_id == 6
+
+
+def test_assign_needs_exactly_one_target(env, traccar):
+    c, i, S = env
+    with S() as db:
+        a1 = db.scalars(select(Vehicle).where(Vehicle.registration == "A1")).one().id
+    assert assign(c, i, 6, organization_id=i["a"]).status_code == 422
+    assert assign(c, i, 6, organization_id=i["a"], vehicle_id=a1, registration="X").status_code == 422
+    with S() as db:
+        b1 = db.scalars(select(Vehicle).where(Vehicle.registration == "B1")).one().id
+    assert assign(c, i, 6, organization_id=i["a"], vehicle_id=b1).status_code == 404  # B's vehicle, not A's
+
+
+def test_move_keeps_old_vehicle_without_tracker(env, traccar):
+    c, i, S = env
+    assign(c, i, 5, organization_id=i["a"], registration="T1")
+    assert assign(c, i, 5, organization_id=i["b"], registration="T1").status_code == 200
+    a_regs = {v["registration"]: v for v in c.get(f"{API}/vehicles", headers=view(c, i, i["a"])).json()}
+    assert a_regs["T1"]["traccar_device_id"] is None
+    b_regs = {v["registration"]: v for v in c.get(f"{API}/vehicles", headers=view(c, i, i["b"])).json()}
+    assert b_regs["T1"]["traccar_device_id"] == 5
+    assert c.post(f"{API}/platform/trackers/5/unassign", headers=hdr(i["ops"])).status_code == 200
+    rows = {t["device_id"]: t for t in c.get(f"{API}/platform/trackers", headers=hdr(i["ops"])).json()}
+    assert rows[5]["client"] is None
+
+
+def test_assign_taken_tracker_conflicts(env, traccar):
+    c, i, S = env
+    with S() as db:
+        a1 = db.scalars(select(Vehicle).where(Vehicle.registration == "A1")).one().id
+    assign(c, i, 5, organization_id=i["a"], vehicle_id=a1)
+    # A1 already holds tracker 5: putting tracker 6 on it too is refused
+    assert assign(c, i, 6, organization_id=i["a"], vehicle_id=a1).status_code == 409
+    # a registration the client already uses is refused rather than duplicated
+    assert assign(c, i, 6, organization_id=i["a"], registration="A1").status_code == 409
+
+
+def test_assign_refuses_demo_org(env, traccar):
+    c, i, _ = env
+    assert assign(c, i, 6, organization_id=i["demo"], registration="D1").status_code == 409
+
+
+def test_assign_unknown_device_is_404(env, traccar):
+    c, i, _ = env
+    assert assign(c, i, 999, organization_id=i["a"], registration="Z1").status_code == 404
+
+
+def test_trackers_routes_refused_for_client_roles(env, traccar):
+    c, i, _ = env
+    for h in client_roles(i):
+        assert c.get(f"{API}/platform/trackers", headers=h).status_code == 403
+        assert c.post(f"{API}/platform/trackers", json={"imei": "357000000000001"}, headers=h).status_code == 403
+        assert c.post(f"{API}/platform/trackers/6/assign", json={"organization_id": str(i["a"]), "registration": "Q"},
+                      headers=h).status_code == 403
+        assert c.post(f"{API}/platform/trackers/6/unassign", headers=h).status_code == 403

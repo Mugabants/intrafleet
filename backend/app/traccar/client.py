@@ -51,6 +51,25 @@ class TraccarClient:
             raise TraccarError(f"Traccar error {r.status_code}")
         return r.json()
 
+    async def _send(self, method: str, path: str, json: dict) -> Any:
+        try:
+            r = await self._http.request(method, path, json=json)
+        except httpx.HTTPError as e:  # do not leak URL/credentials in message
+            raise TraccarError(f"Traccar unreachable: {type(e).__name__}") from None
+        if r.status_code in (401, 403):
+            raise TraccarError("Traccar rejected credentials")
+        if r.status_code >= 400:
+            raise TraccarError(f"Traccar error {r.status_code}")
+        return r.json()
+
+    async def find_device(self, imei: str) -> dict | None:
+        found = await self._get("/devices", {"uniqueId": imei}) or []
+        return found[0] if found else None
+
+    async def create_device(self, imei: str, name: str, model: str | None) -> dict:
+        return await self._send("POST", "/devices", {"name": name, "uniqueId": imei, "model": model or None,
+                                                     "category": "car"})
+
     async def devices(self) -> list[dict]:
         return await self._get("/devices")
 
