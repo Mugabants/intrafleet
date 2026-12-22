@@ -266,6 +266,8 @@ async def fleet_live(p: Principal = Depends(tenant()), db: Session = Depends(get
     for v in vehicles:
         d, pos = devices.get(v.traccar_device_id), positions.get(v.traccar_device_id)
         last_update = parse_ts((d or {}).get("lastUpdate"))
+        if last_update is not None and last_update < since[v.traccar_device_id]:
+            last_update = None  # reported for whoever had the tracker before
         state = classify_status(d.get("status") if d else None, pos, bool(d and d.get("disabled")),
                                 travelled.get(v.traccar_device_id),
                                 datetime.now(timezone.utc) - last_update if last_update else None)
@@ -276,7 +278,7 @@ async def fleet_live(p: Principal = Depends(tenant()), db: Session = Depends(get
             "vehicle_id": str(v.id), "registration": v.registration, "name": v.name,
             "status": state,
             "connectivity": (d or {}).get("status", "unknown"),  # from Traccar status, not fix time
-            "last_device_update": (d or {}).get("lastUpdate"),
+            "last_device_update": last_update.isoformat() if last_update else None,
             "lat": pos.lat if pos else None, "lon": pos.lon if pos else None,
             # Traccar fills `address` only when reverse geocoding is enabled on the server. We pass it on
             # as-is rather than guessing a road name from coordinates.

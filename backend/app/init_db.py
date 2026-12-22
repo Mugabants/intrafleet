@@ -6,12 +6,20 @@ tables are listed in COLUMNS and added by upgrade(). Nothing is ever changed or 
     python -m app.init_db
 """
 from sqlalchemy import Engine, inspect, text
+from sqlalchemy.engine import Dialect
 
 from app.db import engine
 from app.models import Base
 
 # (table, column, SQL type) added after the table first shipped
-COLUMNS = [("vehicles", "tracker_assigned_at", "TIMESTAMP")]
+COLUMNS = [("vehicles", "tracker_assigned_at", "TIMESTAMPTZ")]
+
+
+def column_sql(kind: str, dialect: Dialect) -> str:
+    """SQL type for a COLUMNS kind. Time-zone-aware timestamps must stay aware on Postgres."""
+    if kind == "TIMESTAMPTZ":
+        return "TIMESTAMP WITH TIME ZONE" if dialect.name == "postgresql" else "TIMESTAMP"
+    return kind
 
 
 def upgrade(eng: Engine) -> list[str]:
@@ -22,7 +30,7 @@ def upgrade(eng: Engine) -> list[str]:
     with eng.begin() as conn:
         for table, column, sql_type in COLUMNS:
             if table in tables and column not in {c["name"] for c in insp.get_columns(table)}:
-                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {sql_type}"))
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {column_sql(sql_type, eng.dialect)}"))
                 added.append(f"{table}.{column}")
     return added
 

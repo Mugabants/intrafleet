@@ -112,6 +112,7 @@ export async function login(email: string, password: string) {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
+  window.sessionStorage.removeItem(VIEWING_KEY); // a fresh sign-in starts outside any client
   setToken(r.access_token);
 }
 

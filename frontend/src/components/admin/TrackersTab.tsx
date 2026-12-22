@@ -73,9 +73,10 @@ function AssignSheet({ tracker, onClose }: { tracker: Tracker; onClose: () => vo
       onClose={onClose}
       onSubmit={() =>
         assign.mutate(
+          // from_vehicle_id: where this list says the tracker is now; the server refuses if that has changed
           mode === "existing"
-            ? { organization_id: org, vehicle_id: vehicleId }
-            : { organization_id: org, registration: registration.trim(), name: name.trim() || null },
+            ? { organization_id: org, vehicle_id: vehicleId, from_vehicle_id: tracker.vehicle?.id ?? null }
+            : { organization_id: org, registration: registration.trim(), name: name.trim() || null, from_vehicle_id: tracker.vehicle?.id ?? null },
         )
       }
       submitLabel={moving ? "Move tracker" : "Assign tracker"}

@@ -169,6 +169,8 @@ class AssignIn(BaseModel):
     vehicle_id: uuid.UUID | None = None  # put it on a vehicle the client already has...
     registration: str | None = Field(default=None, min_length=1, max_length=32)  # ...or create one
     name: str | None = Field(default=None, max_length=120)
+    # the vehicle the admin saw the tracker on (null = unassigned); a mismatch means their list is out of date
+    from_vehicle_id: uuid.UUID | None = None
 
     @model_validator(mode="after")
     def one_target(self):
@@ -177,10 +179,10 @@ class AssignIn(BaseModel):
         return self
 
 
-def _free(db: Session, device_id: int, keep: Vehicle | None = None) -> Vehicle | None:
+def _free(db: Session, device_id: int) -> Vehicle | None:
     """Take the tracker off whichever vehicle has it (the vehicle stays, with its records). Returns that vehicle."""
     old = db.scalar(select(Vehicle).where(Vehicle.traccar_device_id == device_id))
-    if old is not None and old is not keep:
+    if old is not None:
         old.traccar_device_id, old.tracker_assigned_at = None, None
         db.flush()
     return old
@@ -212,6 +214,11 @@ async def assign_tracker(device_id: int, body: AssignIn, p: Principal = Depends(
             raise HTTPException(409, "This client already has a vehicle with that registration. Pick it instead.")
         target = Vehicle(organization_id=org.id, registration=reg, name=(body.name or "").strip() or None)
         db.add(target)
+    if "from_vehicle_id" in body.model_fields_set:
+        holder = db.scalar(select(Vehicle.id).where(Vehicle.traccar_device_id == device_id, Vehicle.deleted_at.is_(None)))
+        if holder != body.from_vehicle_id:
+            db.rollback()
+            raise HTTPException(409, "This tracker was just assigned elsewhere. Reload and try again.")
     old = _free(db, device_id)
     target.traccar_device_id, target.tracker_assigned_at = device_id, _now()
     try:

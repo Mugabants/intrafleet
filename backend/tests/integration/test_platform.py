@@ -197,7 +197,7 @@ def traccar(monkeypatch):
 
 
 def assign(c, i, device, **body):
-    return c.post(f"{API}/platform/trackers/{device}/assign", json={k: str(v) if k.endswith("_id") else v
+    return c.post(f"{API}/platform/trackers/{device}/assign", json={k: str(v) if k.endswith("_id") and v is not None else v
                                                                      for k, v in body.items()}, headers=hdr(i["ops"]))
 
 
@@ -465,3 +465,31 @@ def test_client_vehicles_for_admin_only(env):
                  headers=hdr(i["ops"])).status_code == 404
     for h in client_roles(i):
         assert c.get(f"{API}/platform/clients/{i['a']}/vehicles", headers=h).status_code == 403
+
+
+# ---------- final review fixes ----------
+def test_assign_from_stale_list_does_not_take_tracker(env, traccar):
+    c, i, _ = env
+    assert assign(c, i, 6, organization_id=i["a"], registration="T1").status_code == 200
+    # a second admin, still seeing tracker 6 as unassigned, assigns it elsewhere
+    r = assign(c, i, 6, organization_id=i["b"], registration="T2", from_vehicle_id=None)
+    assert r.status_code == 409
+    rows = {t["device_id"]: t for t in c.get(f"{API}/platform/trackers", headers=hdr(i["ops"])).json()}
+    assert rows[6]["client"]["name"] == "Org A"
+    # moving it on purpose names the vehicle it's on now
+    held = rows[6]["vehicle"]["id"]
+    assert assign(c, i, 6, organization_id=i["b"], registration="T2", from_vehicle_id=held).status_code == 200
+
+
+def test_live_hides_last_report_from_before_assignment(env, traccar, monkeypatch):
+    c, i, _ = env
+    assign(c, i, 5, organization_id=i["b"], registration="T1")
+    _fake_positions(monkeypatch, OLD_FIX)
+    traccar_devices = {"id": 5, "uniqueId": "866107082317872", "status": "offline", "lastUpdate": OLD_FIX}
+    from app.traccar.client import TraccarClient
+
+    async def devices(self):
+        return [traccar_devices]
+    monkeypatch.setattr(TraccarClient, "devices", devices)
+    row = next(v for v in c.get(f"{API}/fleet/live", headers=view(c, i, i["b"])).json() if v["registration"] == "T1")
+    assert row["last_device_update"] is None

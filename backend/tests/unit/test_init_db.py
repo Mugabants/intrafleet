@@ -41,3 +41,11 @@ def test_make_admin_sets_flag(tmp_path):
     assert make_admin.main(["nobody@x.io"], engine=eng) == 1
     with S() as db:
         assert db.query(User).one().is_super_admin is True
+
+
+def test_added_timestamp_keeps_time_zone_on_postgres():
+    from sqlalchemy.dialects import postgresql, sqlite
+
+    from app.init_db import column_sql
+    assert column_sql("TIMESTAMPTZ", postgresql.dialect()) == "TIMESTAMP WITH TIME ZONE"
+    assert column_sql("TIMESTAMPTZ", sqlite.dialect()) == "TIMESTAMP"
