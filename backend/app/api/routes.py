@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.analytics import engine as an
-from app.api.deps import Principal, audit, tenant
+from app.api.deps import Principal, audit, get_principal, tenant
 from app.api.records import _bump_odometer, check_fuel_refs, close_assignment, to_utc
 from app.core.security import (create_access_token, hash_refresh, hash_password, login_throttle,
                                new_refresh_token, verify_password)
@@ -93,6 +93,8 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
 class RefreshIn(BaseModel):
     # Browsers send the token as the httpOnly cookie; API clients may still send it in the body.
     refresh_token: str | None = None
+    # which client to continue in: an Intrafleet admin's viewed client, or one of a user's memberships
+    organization_id: uuid.UUID | None = None
 
 
 @router.post("/auth/refresh", response_model=TokenOut, tags=["auth"])
@@ -106,9 +108,14 @@ def refresh(request: Request, response: Response, body: RefreshIn | None = None,
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid refresh token")
     rt.revoked = True  # rotation: each refresh token is single-use
     user = db.get(User, rt.user_id)
+    want = body.organization_id if body else None
     org_id, role = None, Role.super_admin
-    if not user.is_super_admin:
-        m = db.scalars(select(Membership).where(Membership.user_id == user.id)).first()
+    if user.is_super_admin:
+        org = db.get(Organization, want) if want else None
+        org_id = org.id if org is not None and org.deleted_at is None else None
+    else:
+        q = select(Membership).where(Membership.user_id == user.id)
+        m = (db.scalars(q.where(Membership.organization_id == want)).first() if want else None) or db.scalars(q).first()
         if m is None:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "No organization membership")
         org_id, role = m.organization_id, m.role
@@ -158,7 +165,7 @@ class VehicleOut(VehicleIn):
 
 
 @router.get("/auth/me", tags=["auth"])
-def me(p: Principal = Depends(tenant()), db: Session = Depends(get_db)):
+def me(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     """Who is signed in, and for which organization (for the app's sidebar)."""
     user = db.get(User, p.user_id)
     org = db.get(Organization, p.org_id) if p.org_id else None
@@ -169,6 +176,8 @@ def me(p: Principal = Depends(tenant()), db: Session = Depends(get_db)):
         "organization": org.name if org else None,
         "currency": org.currency if org else None,
         "is_demo": bool(org and org.is_demo),
+        "is_platform_admin": p.role == Role.super_admin,
+        "viewing_client": {"id": str(org.id), "name": org.name} if org and p.as_admin else None,
     }
 
 

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import decode_access_token
 from app.db import get_db
-from app.models import AuditLog, Membership, Role, User
+from app.models import AuditLog, Membership, Organization, Role, User
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -26,6 +26,7 @@ class Principal:
     user_id: uuid.UUID
     org_id: uuid.UUID | None
     role: Role
+    as_admin: bool = False  # an Intrafleet admin viewing the app as the client org_id
 
 
 def get_principal(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
@@ -39,9 +40,14 @@ def get_principal(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     user = db.get(User, uuid.UUID(claims["sub"]))
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Inactive user")
-    if user.is_super_admin:
-        return Principal(user.id, None, Role.super_admin)
     org_id = uuid.UUID(claims["org"]) if claims.get("org") else None
+    if user.is_super_admin:
+        if org_id is None:
+            return Principal(user.id, None, Role.super_admin)
+        org = db.get(Organization, org_id)
+        if org is None or org.deleted_at is not None:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "No access to this organization")
+        return Principal(user.id, org_id, Role.super_admin, as_admin=True)
     m = db.scalar(select(Membership).where(Membership.user_id == user.id, Membership.organization_id == org_id))
     if m is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "No access to this organization")
@@ -54,6 +60,13 @@ def require_role(minimum: Role):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient role")
         return p
     return dep
+
+
+def platform_admin(p: Principal = Depends(get_principal)) -> Principal:
+    """Intrafleet admins only (with or without a client selected)."""
+    if p.role != Role.super_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Intrafleet admins only")
+    return p
 
 
 def tenant(minimum: Role = Role.viewer):
@@ -70,4 +83,5 @@ def tenant(minimum: Role = Role.viewer):
 def audit(db: Session, p: Principal | None, action: str, entity: str | None = None,
           entity_id: str | None = None, detail: dict | None = None) -> None:
     db.add(AuditLog(organization_id=p.org_id if p else None, user_id=p.user_id if p else None,
-                    action=action, entity=entity, entity_id=entity_id, detail=detail or {}))
+                    action=action, entity=entity, entity_id=entity_id,
+                    detail={**(detail or {}), **({"as_admin": True} if p and p.as_admin else {})}))
