@@ -124,3 +124,44 @@ def test_me_for_admin(env):
     r = c.get(f"{API}/auth/me", headers=hdr(i["ops"]))
     assert r.status_code == 200
     assert r.json()["is_platform_admin"] is True and r.json()["viewing_client"] is None
+
+
+# ---------- task 3: clients ----------
+def test_clients_list_counts(env):
+    c, i, _ = env
+    rows = {r["name"]: r for r in c.get(f"{API}/platform/clients", headers=hdr(i["ops"])).json()}
+    assert rows["Org A"]["vehicles"] == 1 and rows["Org A"]["users"] == 3
+    assert rows["Org B"]["users"] == 0 and rows["Demo"]["is_demo"] is True
+    assert list(rows) == sorted(rows)
+
+
+def test_create_client_returns_working_invite(env):
+    c, i, _ = env
+    r = c.post(f"{API}/platform/clients", json={"name": "Zim Haulage", "admin_email": "Boss@Zim.co.zw",
+                                                "admin_name": "Rudo"}, headers=hdr(i["ops"]))
+    assert r.status_code == 201, r.text
+    new = r.json()
+    assert new["slug"] == "zim-haulage" and new["invite"]["token"]
+    acc = c.post(f"{API}/invitations/{new['invite']['token']}/accept", json={"password": "pw-rudo-123456"})
+    assert acc.status_code == 200
+    h = {"Authorization": f"Bearer {acc.json()['access_token']}"}
+    me = c.get(f"{API}/auth/me", headers=h).json()
+    assert me["organization"] == "Zim Haulage" and me["role"] == "company_admin"
+    assert c.get(f"{API}/vehicles", headers=h).json() == []
+
+
+def test_client_slug_is_unique(env):
+    c, i, _ = env
+    slugs = [c.post(f"{API}/platform/clients", json={"name": "Org A", "admin_email": f"x{n}@a.io"},
+                    headers=hdr(i["ops"])) for n in range(2)]
+    assert [r.status_code for r in slugs] == [201, 201]
+    assert len({r.json()["slug"] for r in slugs} | {"a"}) == 3
+
+
+def test_platform_clients_refused_for_client_roles(env):
+    c, i, _ = env
+    body = {"name": "X", "admin_email": "x@x.io"}
+    for h in client_roles(i):
+        assert c.get(f"{API}/platform/clients", headers=h).status_code == 403
+        assert c.post(f"{API}/platform/clients", json=body, headers=h).status_code == 403
+    assert c.get(f"{API}/platform/clients").status_code == 401

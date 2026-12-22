@@ -28,6 +28,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # so `app` imports work from backend/
+from app.core.text import slugify  # noqa: E402
 
 
 class TraccarAdminError(Exception):
@@ -81,10 +82,6 @@ class TraccarAdmin:
 
 def valid_imei(imei: str) -> bool:
     return bool(re.fullmatch(r"\d{15}", imei))
-
-
-def slugify(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:80]
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
