@@ -133,6 +133,8 @@ class Vehicle(UUIDPk, Stamped, Base):
     insurance_expiry: Mapped[date | None] = mapped_column(Date, nullable=True)
     licence_expiry: Mapped[date | None] = mapped_column(Date, nullable=True)
     assigned_driver_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("drivers.id"), nullable=True)
+    # when the current tracker was put on this vehicle: history from before it belongs to whoever had it then
+    tracker_assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="active")
     group_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -261,6 +263,18 @@ class Invitation(UUIDPk, Stamped, Base):
     email: Mapped[str] = mapped_column(String(254))
     full_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
     role: Mapped[Role] = mapped_column(Enum(Role, name="role"))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    invited_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PlatformInvitation(UUIDPk, Stamped, Base):
+    """A single-use link that makes someone an Intrafleet admin. Only a hash of the token is stored."""
+    __tablename__ = "platform_invitations"
+    email: Mapped[str] = mapped_column(String(254), index=True)
+    full_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     invited_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

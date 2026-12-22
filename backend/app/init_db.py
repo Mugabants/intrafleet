@@ -1,14 +1,36 @@
-"""Create the app's tables if they don't exist yet. Safe to run on every start.
+"""Create the app's tables if they don't exist yet, and add columns that newer code needs. Safe to run on
+every start.
 
-The project has no migration tool yet, so this only adds missing tables; it never changes or drops
-existing ones. Run:  python -m app.init_db
+The project has no migration tool yet: create_all only adds missing tables, so columns added to existing
+tables are listed in COLUMNS and added by upgrade(). Nothing is ever changed or dropped. Run:
+    python -m app.init_db
 """
+from sqlalchemy import Engine, inspect, text
+
 from app.db import engine
 from app.models import Base
+
+# (table, column, SQL type) added after the table first shipped
+COLUMNS = [("vehicles", "tracker_assigned_at", "TIMESTAMP")]
+
+
+def upgrade(eng: Engine) -> list[str]:
+    """Add any missing columns from COLUMNS; returns the ones added, as "table.column"."""
+    insp = inspect(eng)
+    tables = set(insp.get_table_names())
+    added = []
+    with eng.begin() as conn:
+        for table, column, sql_type in COLUMNS:
+            if table in tables and column not in {c["name"] for c in insp.get_columns(table)}:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {sql_type}"))
+                added.append(f"{table}.{column}")
+    return added
 
 
 def main() -> None:
     Base.metadata.create_all(engine)
+    for name in upgrade(engine):
+        print(f"Added column {name}.")
     print("Database tables ready.")
 
 
