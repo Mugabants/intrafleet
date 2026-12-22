@@ -71,7 +71,30 @@ python seed_demo.py
 
 ### Real trackers
 
-See [docs/TRACKERS.md](docs/TRACKERS.md) for Teltonika setup, port forwarding and `scripts/add_tracker.py`.
+See [docs/TRACKERS.md](docs/TRACKERS.md) for Teltonika setup, port forwarding and registering trackers.
+
+### Clients and Intrafleet admins
+
+Each client company has its own account and sees only its own vehicles, drivers and staff. The Intrafleet team
+manages clients from the **Admin** area (`/admin`):
+
+- **Clients**: create a client and get a one-time invite link for its first user, who becomes the client's admin
+  and invites their own staff from the Team page. "View as client" opens the app exactly as that client sees it,
+  with a banner; changes made there are logged under the admin's name.
+- **Trackers**: add a tracker by IMEI, assign it to a client (as a new vehicle or one they already have), move it
+  or unassign it. A client never sees a tracker's history from before they got it. Clients can't link trackers
+  themselves.
+- **Admins**: invite other team members as Intrafleet admins, or remove them.
+
+After updating the code, bring an existing database up to date, then make the first admin (once):
+
+```powershell
+cd backend
+python -m app.init_db
+python scripts\make_admin.py you@example.com
+```
+
+An Intrafleet admin can't also be a user in a client account: use a separate email for each.
 
 ## Running everything in Docker
 

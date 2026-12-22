@@ -87,7 +87,10 @@ check them against your model's parameter list on wiki.teltonika-gps.com before 
 
 ## 6. Register each tracker and its vehicle
 
-From the `backend` folder, once per tracker:
+The usual way is the web app's **Admin > Trackers** page (Intrafleet admins only): **Add tracker** with its
+IMEI, then **Assign** it to a client. See "Clients and Intrafleet admins" in the README.
+
+The script below still works, for setting up from the command line. From the `backend` folder, once per tracker:
 
 ```powershell
 python scripts\add_tracker.py --org-slug intrafleet --org-name "Intrafleet Tech" --admin-email you@example.com `
@@ -106,7 +109,7 @@ Sign in as that admin and open the dashboard. A tracker shows as Offline until i
 | What you see | Likely cause |
 | --- | --- |
 | Nothing in `docker compose logs traccar` when the tracker should be sending | Port not reachable: CGNAT, the router forward, Windows Firewall, or the wrong IP/port in the tracker |
-| Log shows the connection, then **Unknown device** with an IMEI | Tracker not registered yet: run `add_tracker.py` with that IMEI |
+| Log shows the connection, then **Unknown device** with an IMEI | Tracker not registered yet: add it in Admin > Trackers (or run `add_tracker.py`) with that IMEI |
 | Device online in Traccar, but not on the Intrafleet map | `DEMO_MODE` still true, backend not restarted, or signed in to another organization |
 | Online but no position | No GPS fix yet: the tracker needs open sky; first fix can take a few minutes |
 | Ignition always unknown or wrong | Ignition source not set to the input the ignition wire is on |
