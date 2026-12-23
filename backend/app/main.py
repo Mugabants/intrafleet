@@ -1,3 +1,7 @@
+import asyncio
+import contextlib
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -6,12 +10,27 @@ from app.api.routes import router
 from app.api.team import router as team_router
 from app.api.platform import router as platform_router
 from app.api.trips import router as trips_router
+from app.alerts.runner import run_forever
 from app.core.config import get_settings
 
 settings = get_settings()
 settings.assert_production_safe()
 
-app = FastAPI(title="Intrafleet Tech API", version="0.1.0")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Runs the background speed check while the backend is up (not in demo mode, not when ALERTS_ENABLED=false)."""
+    s = get_settings()
+    task = asyncio.create_task(run_forever()) if s.alerts_enabled and not s.demo_mode else None
+    yield
+    if task is not None:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+app = FastAPI(title="Intrafleet Tech API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],  # explicit list, no "*"
