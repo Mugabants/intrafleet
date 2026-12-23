@@ -22,6 +22,16 @@ class Settings(BaseSettings):
     traccar_email: str = ""
     traccar_password: str = ""
 
+    # Speed alerts: the background check (off in tests) and the Gmail account that sends the emails.
+    # SMTP_PASSWORD is a Gmail app password; leave it empty and alerts still show in the app.
+    alerts_enabled: bool = True
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    mail_from: str = ""  # defaults to smtp_user
+    app_url: str = "http://localhost:3000"  # for links in emails
+
     login_max_attempts: int = 5
     login_window_seconds: int = 300
 
