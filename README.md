@@ -102,7 +102,7 @@ An Intrafleet admin can't also be a user in a client account: use a separate ema
 docker compose up -d --build
 ```
 
-This starts Postgres, Traccar, the API (`localhost:8000`) and the website (`localhost:3000`). For a production server with HTTPS, follow [docs/DEPLOY.md](docs/DEPLOY.md).
+This starts Postgres, Traccar, the API (`localhost:8000`) and the website (`localhost:3000`). For a production server with HTTPS, follow [docs/DEPLOY.md](docs/DEPLOY.md), or [docs/DEPLOY-AWS.md](docs/DEPLOY-AWS.md) for step-by-step on AWS Lightsail.
 
 ## Project layout
 

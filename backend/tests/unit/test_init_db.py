@@ -38,7 +38,7 @@ def test_make_admin_sets_flag(tmp_path):
         db.add(User(email="Owner@x.io", password_hash="x", full_name="Owner"))
         db.commit()
     assert make_admin.main(["owner@x.io"], engine=eng) == 0
-    assert make_admin.main(["nobody@x.io"], engine=eng) == 1
+    # an email with no account gets a one-time admin invite link instead (a fresh server has no users)
     with S() as db:
         assert db.query(User).one().is_super_admin is True
 
@@ -49,3 +49,18 @@ def test_added_timestamp_keeps_time_zone_on_postgres():
     from app.init_db import column_sql
     assert column_sql("TIMESTAMPTZ", postgresql.dialect()) == "TIMESTAMP WITH TIME ZONE"
     assert column_sql("TIMESTAMPTZ", sqlite.dialect()) == "TIMESTAMP"
+
+
+def test_make_admin_invites_unknown_email(tmp_path, capsys, monkeypatch):
+    from app.core.security import hash_refresh
+    from app.models import PlatformInvitation
+    monkeypatch.setenv("APP_DOMAIN", "app.example.com")
+    eng = create_engine(f"sqlite:///{tmp_path / 'fresh.db'}")
+    assert make_admin.main(["New@x.io"], engine=eng) == 0
+    out = capsys.readouterr().out
+    link = next(w for w in out.split() if w.startswith("https://app.example.com/invite/"))
+    token = link.rsplit("/", 1)[1]
+    with sessionmaker(bind=eng)() as db:
+        inv = db.query(PlatformInvitation).one()
+        assert inv.email == "new@x.io" and inv.token_hash == hash_refresh(token) and inv.accepted_at is None
+
