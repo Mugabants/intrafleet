@@ -115,6 +115,50 @@ function VehicleSheet({ editing, onClose }: { editing: VehicleRec | "new"; onClo
   );
 }
 
+/** Speed limit and who gets the email, for one vehicle. Company admins only. */
+function SpeedAlertSheet({ v, onClose }: { v: VehicleRec; onClose: () => void }) {
+  const [limit, setLimit] = useState(v.speed_limit_kmh?.toString() ?? "");
+  const [emails, setEmails] = useState((v.alert_emails ?? []).join(", "));
+  const [problem, setProblem] = useState<string | null>(null);
+  const save = useSave<{ speed_limit_kmh: number | null; alert_emails: string[] }>("PUT", () => `/vehicles/${v.id}/speed-alert`);
+  const submit = () => {
+    const list = emails.split(/[\s,;]+/).map((e) => e.trim()).filter(Boolean);
+    const kmh = numOrNull(limit);
+    if (kmh != null && (kmh < 10 || kmh > 250)) return setProblem("Set a limit between 10 and 250 km/h, or leave it blank to turn alerts off.");
+    if (list.length > 10) return setProblem("Up to 10 email addresses per vehicle.");
+    const bad = list.find((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
+    if (bad) return setProblem(`"${bad}" doesn't look like an email address.`);
+    setProblem(null);
+    save.mutate({ speed_limit_kmh: kmh, alert_emails: list }, { onSuccess: onClose });
+  };
+  return (
+    <Sheet
+      open
+      title={`Speed alert · ${v.registration}`}
+      sub="When this vehicle goes over its limit, an alert appears under Alerts and each address below gets one email per spell of speeding."
+      onClose={onClose}
+      onSubmit={submit}
+      submitLabel="Save speed alert"
+      busy={save.isPending}
+      error={problem ?? save.error?.message}
+    >
+      <TextField label="Speed limit (km/h)" type="number" min="10" step="1" value={limit} onChange={setLimit} hint="Leave blank to turn speed alerts off." />
+      <TextField label="Email alerts to" value={emails} onChange={setEmails} placeholder="owner@company.com, manager@company.com" hint="Separate addresses with commas. Up to 10." wide />
+    </Sheet>
+  );
+}
+
+function SpeedAlertCell({ v }: { v: VehicleRec }) {
+  if (v.speed_limit_kmh == null) return <span className="text-ops-faint">Off</span>;
+  const n = v.alert_emails?.length ?? 0;
+  return (
+    <span>
+      <Pill tone="info">{v.speed_limit_kmh} km/h</Pill>
+      <span className="block text-[12px] text-ops-muted">{n === 0 ? "In app only" : `${n} email${n === 1 ? "" : "s"}`}</span>
+    </span>
+  );
+}
+
 function AssignSelect({ v }: { v: VehicleRec }) {
   const drivers = useDrivers();
   const canEdit = useCanEdit();
@@ -150,6 +194,7 @@ export default function VehiclesTab() {
   const canEdit = useCanEdit();
   const isAdmin = useIsAdmin();
   const [editing, setEditing] = useState<VehicleRec | "new" | null>(null);
+  const [alerting, setAlerting] = useState<VehicleRec | null>(null);
   const remove = useSave<{ id: string }>("DELETE", (b) => `/vehicles/${b.id}`);
   const rows = vehicles.data ?? [];
 
@@ -168,7 +213,7 @@ export default function VehiclesTab() {
         ) : rows.length === 0 ? (
           <Empty>No vehicles yet.{isAdmin ? " Add your first vehicle to start recording." : ""}</Empty>
         ) : (
-          <Table head={["Registration", "Driver", "Odometer", "Insurance", "Licence disc", "Status", ""]} minWidth={860}>
+          <Table head={["Registration", "Driver", "Odometer", "Insurance", "Licence disc", "Speed alert", "Status", ""]} minWidth={960}>
             {rows.map((v) => (
               <tr key={v.id}>
                 <Td>
@@ -181,8 +226,10 @@ export default function VehiclesTab() {
                 <Td mono>{v.odometer_km != null ? `${v.odometer_km.toLocaleString("en-US")} km` : "—"}</Td>
                 <Td><ExpiryPill iso={v.insurance_expiry} /></Td>
                 <Td><ExpiryPill iso={v.licence_expiry} /></Td>
+                <Td><SpeedAlertCell v={v} /></Td>
                 <Td><Pill tone={STATUS_TONE[v.status] ?? "neutral"}>{label(v.status)}</Pill></Td>
                 <Td className="text-right">
+                  {isAdmin && <RowButton onClick={() => setAlerting(v)}>Speed alert</RowButton>}
                   {canEdit && <RowButton onClick={() => setEditing(v)}>Edit</RowButton>}
                   {isAdmin && <DeleteButton what={v.registration} busy={remove.isPending} onConfirm={() => remove.mutate({ id: v.id })} />}
                 </Td>
@@ -210,6 +257,7 @@ export default function VehiclesTab() {
         )}
       </Panel>
 
+      {alerting && <SpeedAlertSheet key={alerting.id} v={alerting} onClose={() => setAlerting(null)} />}
       {editing && <VehicleSheet key={editing === "new" ? "new" : editing.id} editing={editing} onClose={() => setEditing(null)} />}
     </div>
   );

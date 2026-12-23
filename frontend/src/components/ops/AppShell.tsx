@@ -8,7 +8,7 @@ import { api, logout, viewAs, type Me } from "@/lib/api";
 import { ago } from "@/lib/format";
 import { POLL_MS, useLiveFleet, useNow, useOps } from "@/lib/ops/useOps";
 import {
-  IconAnalytics, IconBell, IconClose, IconDrivers, IconFuel, IconLogout, IconMenu, IconOverview,
+  IconAlert, IconAnalytics, IconBell, IconClose, IconDrivers, IconFuel, IconLogout, IconMenu, IconOverview,
   IconEdit, IconMoon, IconTeam, IconReport, IconRoute, IconSearch, IconSun, IconTruck, IconWrench,
 } from "./icons";
 import { setOpsTheme, useOpsTheme } from "@/lib/ops/theme";
@@ -252,6 +252,7 @@ function Sidebar({ nav, pathname, onNavigate, me }: { nav: NavItem[]; pathname: 
 const TITLES: Record<string, string> = {
   "": "Overview",
   live: "Live fleet",
+  alerts: "Alerts",
   drivers: "Drivers",
   routes: "Routes",
   maintenance: "Maintenance",
@@ -297,10 +298,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
   // trips under way past their arrival time, or not yet left past their departure time
   const delayed = (trips.data ?? []).filter((t) => (t.status === "in_progress" || t.status === "scheduled") && tripView(t).group === "Delayed").length;
   const nonCompliant = rec.nonCompliant;
+  const openAlerts = useQuery({
+    queryKey: ["alerts-count"],
+    queryFn: () => api<{ open: number }>("/alerts/count"),
+    refetchInterval: 30_000,
+    retry: false,
+  }).data?.open;
 
   const nav: NavItem[] = [
     { href: NAV_BASE, label: "Overview", icon: IconOverview },
     { href: `${NAV_BASE}/live`, label: "Live fleet", icon: IconTruck },
+    { href: `${NAV_BASE}/alerts`, label: "Alerts", icon: IconAlert, badge: openAlerts, badgeTone: "coral" },
     { href: `${NAV_BASE}/drivers`, label: "Drivers", icon: IconDrivers, badge: nonCompliant, badgeTone: "coral" },
     { href: `${NAV_BASE}/routes`, label: "Routes", icon: IconRoute, badge: delayed, badgeTone: "amber" },
     { href: `${NAV_BASE}/maintenance`, label: "Maintenance", icon: IconWrench, badge: workshopOrDue, badgeTone: "amber" },

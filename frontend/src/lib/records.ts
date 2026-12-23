@@ -16,6 +16,8 @@ export type VehicleRec = {
   tank_capacity_l: number | null;
   baseline_l_per_100km: number | null;
   traccar_device_id: number | null;
+  speed_limit_kmh: number | null;
+  alert_emails: string[];
   odometer_km: number | null;
   group_name: string | null;
   insurance_expiry: string | null;
