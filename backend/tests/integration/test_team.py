@@ -139,3 +139,30 @@ def test_pending_invite_says_when_the_person_already_has_an_account(env):
     invites = {i["email"].lower(): i for i in c.get(f"{API}/team", headers=h["admin"]).json()["invitations"]}
     assert invites["boss@b.io"]["has_account"] is True
     assert invites["brand-new@a.io"]["has_account"] is False
+
+
+# ---------- the link is emailed as well as shown ----------
+def test_invitation_is_emailed_and_the_link_still_returned(env, monkeypatch):
+    c, h, _, _ = env
+    sent = []
+    monkeypatch.setattr("app.api.team.send_invite", lambda **kw: sent.append(kw) or "sent")
+    inv = _invite(c, h["admin"])
+    assert inv["email_status"] == "sent"
+    assert [(m["email"], m["name"], m["organization"], m["token"]) for m in sent] == [
+        ("new@a.io", "New Person", "Org A", inv["token"])]
+    assert c.get(f"{API}/invitations/{inv['token']}").status_code == 200
+
+
+def test_invitation_works_without_email_set_up(env):
+    c, h, _, _ = env
+    inv = _invite(c, h["admin"])
+    assert inv["email_status"] == "not_configured"
+    assert c.get(f"{API}/invitations/{inv['token']}").status_code == 200
+
+
+def test_refused_invitation_sends_nothing(env, monkeypatch):
+    c, h, _, _ = env
+    sent = []
+    monkeypatch.setattr("app.api.team.send_invite", lambda **kw: sent.append(kw) or "sent")
+    assert c.post(f"{API}/team/invitations", json={"email": "fm@a.io"}, headers=h["admin"]).status_code == 409
+    assert sent == []

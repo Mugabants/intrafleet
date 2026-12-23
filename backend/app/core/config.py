@@ -22,8 +22,9 @@ class Settings(BaseSettings):
     traccar_email: str = ""
     traccar_password: str = ""
 
-    # Speed alerts: the background check (off in tests) and the Gmail account that sends the emails.
-    # SMTP_PASSWORD is a Gmail app password; leave it empty and alerts still show in the app.
+    # Speed alerts: the background check (off in tests) and the Gmail account that sends alert and invitation emails.
+    # SMTP_PASSWORD is a Gmail app password; leave it empty and alerts still show in the app,
+    # and invitation links are only shown to copy.
     alerts_enabled: bool = True
     smtp_host: str = "smtp.gmail.com"
     smtp_port: int = 587

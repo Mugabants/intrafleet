@@ -61,3 +61,8 @@ def test_failure_returns_failed_and_hides_password(caplog):
     with caplog.at_level(logging.WARNING):
         assert mailer.send_email(["a@x.io"], "S", "B", smtp_factory=FakeSMTP) == "failed"
     assert "failed" in caplog.text.lower() and SECRET not in caplog.text
+
+
+def test_sender_name_can_be_set():
+    mailer.send_email(["a@x.io"], "S", "B", smtp_factory=FakeSMTP, sender="Intrafleet")
+    assert FakeSMTP.instances[0].sent[0]["From"] == "Intrafleet <intrafleet4@gmail.com>"

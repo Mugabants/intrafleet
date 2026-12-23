@@ -1,6 +1,6 @@
 """Team management: company admins invite staff, change roles and remove people.
 
-There is no email sending yet, so an invitation returns a one-time link that the admin passes on
+An invitation is a one-time link: it's emailed to the person, and returned so the admin can also pass it on
 themselves. Only the token's hash is stored; a lost link is replaced by creating a new invitation."""
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from app.core.config import get_settings
 from app.core.security import (create_access_token, hash_password, hash_refresh, login_throttle, new_refresh_token,
                                verify_password)
 from app.db import get_db
+from app.invite_mail import send_invite
 from app.models import Invitation, Membership, Organization, PlatformInvitation, RefreshToken, Role, User
 
 router = APIRouter()
@@ -128,9 +129,13 @@ def invite(body: InviteIn, p: Principal = Depends(tenant(ADMIN)), db: Session = 
     db.add(inv)
     db.flush()
     audit(db, p, "invite_create", "invitation", str(inv.id), {"role": body.role})  # no email or token in the log
-    db.commit()
-    return {"id": str(inv.id), "email": email, "role": body.role, "expires_at": inv.expires_at.isoformat(),
-            "token": raw}  # shown once; the frontend turns it into /invite/<token>
+    org_name = db.get(Organization, p.org_id).name
+    out = {"id": str(inv.id), "email": email, "role": body.role, "expires_at": inv.expires_at.isoformat(),
+           "token": raw}  # shown once; the frontend turns it into /invite/<token>
+    name, expires_at = inv.full_name, inv.expires_at
+    db.commit()  # first, so an emailed link always works and no database connection waits for the mail server
+    return {**out, "email_status": send_invite(email=email, name=name, organization=org_name, token=raw,
+                                               expires_at=expires_at)}
 
 
 @router.delete("/team/invitations/{invite_id}", status_code=204, tags=["team"])

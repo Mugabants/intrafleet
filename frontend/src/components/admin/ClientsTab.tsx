@@ -1,13 +1,13 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { CopyLink, ErrorNote, RowButton, Sheet, TextField } from "@/components/records/form";
+import { ErrorNote, InviteReady, RowButton, Sheet, TextField, type EmailStatus } from "@/components/records/form";
 import { Button, Empty, PageHeader, Panel, Pill, Table, Td } from "@/components/ops/ui";
 import { api, viewAs } from "@/lib/api";
 import { shortDate } from "@/lib/records";
 import { inviteLink, useAdminWrite, type Client } from "./shared";
 
-type Created = { id: string; name: string; invite: { token: string; expires_at: string } };
+type Created = { id: string; name: string; invite: { token: string; expires_at: string; email_status: EmailStatus } };
 
 function NewClientSheet({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
@@ -22,14 +22,13 @@ function NewClientSheet({ onClose }: { onClose: () => void }) {
   if (created) {
     return (
       <Sheet open title={`${created.name} is ready`} sub={`Invitation for ${email.trim()}, as the client's admin.`} onClose={onClose} onSubmit={onClose} submitLabel="Done">
-        <div className="space-y-3 sm:col-span-2">
-          <p className="text-[13px] text-ops-ink2">
-            Send this link by WhatsApp, SMS or email. They choose a password and can then invite their own staff. It works once and
-            expires on {shortDate(created.invite.expires_at)}.
-          </p>
-          <CopyLink link={inviteLink(created.invite.token)} />
-          <p className="text-[12px] text-ops-muted">For security the link is only shown now. Next, assign their trackers on the Trackers tab.</p>
-        </div>
+        <InviteReady
+          email={email.trim()}
+          status={created.invite.email_status}
+          expires={shortDate(created.invite.expires_at)}
+          link={inviteLink(created.invite.token)}
+          note="For security it's only shown now. Next, assign their trackers on the Trackers tab."
+        />
       </Sheet>
     );
   }
@@ -37,7 +36,7 @@ function NewClientSheet({ onClose }: { onClose: () => void }) {
     <Sheet
       open
       title="New client"
-      sub="Creates the client's account and an invitation for their first user, who becomes their admin."
+      sub="Creates the client's account and emails an invitation to their first user, who becomes their admin."
       onClose={onClose}
       onSubmit={() => create.mutate({ name: name.trim(), admin_email: email.trim(), admin_name: person.trim() || null })}
       submitLabel="Create client"

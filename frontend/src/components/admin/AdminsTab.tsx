@@ -1,7 +1,7 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { CopyLink, DeleteButton, ErrorNote, Sheet, TextField } from "@/components/records/form";
+import { DeleteButton, ErrorNote, InviteReady, Sheet, TextField, type EmailStatus } from "@/components/records/form";
 import { Button, Empty, PageHeader, Panel, Pill, Table, Td } from "@/components/ops/ui";
 import { api } from "@/lib/api";
 import { shortDate } from "@/lib/records";
@@ -9,7 +9,7 @@ import { inviteLink, useAdminWrite } from "./shared";
 
 type Admin = { user_id: string; email: string; full_name: string; is_you: boolean };
 type Invite = { id: string; email: string; full_name: string | null; expires_at: string; expired: boolean };
-type Created = { id: string; email: string; expires_at: string; token: string };
+type Created = { id: string; email: string; expires_at: string; token: string; email_status: EmailStatus };
 
 function InviteAdminSheet({ onClose }: { onClose: () => void }) {
   const [email, setEmail] = useState("");
@@ -23,11 +23,13 @@ function InviteAdminSheet({ onClose }: { onClose: () => void }) {
   if (created) {
     return (
       <Sheet open title="Invitation ready" sub={`For ${created.email} as an Intrafleet admin.`} onClose={onClose} onSubmit={onClose} submitLabel="Done">
-        <div className="space-y-3 sm:col-span-2">
-          <p className="text-[13px] text-ops-ink2">Send this link to them. It works once and expires on {shortDate(created.expires_at)}.</p>
-          <CopyLink link={inviteLink(created.token)} />
-          <p className="text-[12px] text-ops-muted">For security the link is only shown now. If it gets lost, invite them again.</p>
-        </div>
+        <InviteReady
+          email={created.email}
+          status={created.email_status}
+          expires={shortDate(created.expires_at)}
+          link={inviteLink(created.token)}
+          note="For security it's only shown now. If it gets lost, invite them again."
+        />
       </Sheet>
     );
   }
@@ -38,7 +40,7 @@ function InviteAdminSheet({ onClose }: { onClose: () => void }) {
       sub="Admins can create clients, assign trackers and see every client's fleet. Use a work email that isn't on a client account."
       onClose={onClose}
       onSubmit={() => create.mutate({ email: email.trim(), full_name: name.trim() || null })}
-      submitLabel="Create invitation link"
+      submitLabel="Send invitation"
       busy={create.isPending}
       error={create.error?.message}
     >

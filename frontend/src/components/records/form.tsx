@@ -247,6 +247,28 @@ export function ErrorNote({ error }: { error: unknown }) {
   );
 }
 
+export type EmailStatus = "sent" | "not_configured" | "no_recipients" | "failed";
+
+/** A new invitation: whether its email went out, and the link to copy either way. */
+export function InviteReady({ email, status, expires, link, note }: { email: string; status: EmailStatus; expires: string; link: string; note: string }) {
+  const sent = status === "sent";
+  return (
+    <div className="space-y-3 sm:col-span-2">
+      <p role="status" className={`text-[13px] ${sent ? "text-ops-ink2" : "text-ops-amber"}`}>
+        {sent
+          ? `We emailed the link to ${email}. If it doesn't arrive, ask them to check spam, or send it yourself.`
+          : status === "not_configured"
+            ? "No email was sent because email isn't set up yet. Send them this link yourself, by WhatsApp or SMS."
+            : `The email to ${email} couldn't be sent. Send them this link yourself, by WhatsApp or SMS.`}
+      </p>
+      <CopyLink link={link} />
+      <p className="text-[12px] text-ops-muted">
+        The link works once and expires on {expires}. {note}
+      </p>
+    </div>
+  );
+}
+
 /** A one-time link with a copy button (invitations). */
 export function CopyLink({ link }: { link: string }) {
   const [copied, setCopied] = useState(false);

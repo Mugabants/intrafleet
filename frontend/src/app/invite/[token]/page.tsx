@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { Lockup } from "@/components/Logo";
-import { api, setToken } from "@/lib/api";
+import { api, homePath, setToken } from "@/lib/api";
 
 type InviteInfo = { organization: string | null; email: string; full_name: string | null; role: string; account_exists: boolean };
 const ROLE: Record<string, string> = { company_admin: "an admin", fleet_manager: "a fleet manager", viewer: "a viewer" };
@@ -52,7 +52,7 @@ export default function InvitePage() {
       });
       setToken(r.access_token);
       qc.clear(); // someone else may have been signed in on this tab
-      router.replace("/dashboard");
+      router.replace(await homePath().catch(() => "/dashboard")); // admins have their own home
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not accept the invitation");
       setBusy(false);

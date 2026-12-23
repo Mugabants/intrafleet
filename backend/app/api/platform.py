@@ -16,6 +16,7 @@ from app.api.team import INVITE_DAYS
 from app.core.security import create_access_token, new_refresh_token
 from app.core.text import Registration, required_text, slugify
 from app.db import get_db
+from app.invite_mail import send_invite
 from app.models import Invitation, Membership, Organization, PlatformInvitation, RefreshToken, Role, User, Vehicle
 from app.traccar.client import TraccarClient, TraccarError
 
@@ -88,9 +89,11 @@ def create_client(body: ClientIn, p: Principal = Depends(platform_admin), db: Se
                      expires_at=_now() + timedelta(days=INVITE_DAYS))
     db.add(inv)
     audit(db, p, "client_create", "organization", str(org.id))  # no email or token in the log
-    db.commit()
-    return {"id": str(org.id), "name": org.name, "slug": org.slug,
-            "invite": {"token": raw, "expires_at": inv.expires_at.isoformat()}}
+    out = {"id": str(org.id), "name": org.name, "slug": org.slug}
+    mail = dict(email=inv.email, name=inv.full_name, organization=org.name, token=raw, expires_at=inv.expires_at)
+    db.commit()  # before the email, so the link in it always works
+    return {**out, "invite": {"token": raw, "expires_at": mail["expires_at"].isoformat(),
+                              "email_status": send_invite(**mail)}}
 
 
 
@@ -288,8 +291,11 @@ def invite_admin(body: AdminInviteIn, p: Principal = Depends(platform_admin), db
     db.add(inv)
     db.flush()
     audit(db, p, "admin_invite_create", "platform_invitation", str(inv.id))
-    db.commit()
-    return {"id": str(inv.id), "email": email, "expires_at": inv.expires_at.isoformat(), "token": raw}
+    out = {"id": str(inv.id), "email": email, "expires_at": inv.expires_at.isoformat(), "token": raw}
+    mail = dict(email=email, name=inv.full_name, organization="the Intrafleet admin team", token=raw,
+                expires_at=inv.expires_at)
+    db.commit()  # before the email, so the link in it always works
+    return {**out, "email_status": send_invite(**mail)}
 
 
 @router.delete("/admins/invitations/{invite_id}", status_code=204)
