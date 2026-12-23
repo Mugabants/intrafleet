@@ -52,3 +52,20 @@ def test_no_number_turns_texts_off_but_keeps_nothing_else():
 def test_text_cannot_break_the_command():
     p = params(tracker_commands("A;B:C", 60, TrackerZone("Zone;1:x", -17.8, 31.0, 5), "+263789727868"))
     assert ";" not in p[8032] + p[8025] and ":" not in p[8032] + p[8025]
+
+
+def test_send_command_posts_to_traccar_commands_send():
+    import asyncio
+
+    import httpx
+
+    from app.traccar.client import TraccarClient
+    seen = []
+
+    def handler(request):
+        seen.append((request.url.path, request.content))
+        return httpx.Response(202, json={})
+    c = TraccarClient(base_url="http://traccar.test/api", token="t")
+    c._http = httpx.AsyncClient(base_url=c.base_url, transport=httpx.MockTransport(handler))
+    assert asyncio.run(c.send_command(1, "setparam 11104:60")) == "queued"
+    assert seen[0][0] == "/api/commands/send" and b'"type":"custom"' in seen[0][1].replace(b" ", b"")

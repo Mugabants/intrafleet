@@ -77,7 +77,7 @@ class TraccarClient:
         """Send a text command (e.g. Teltonika setparam) over the tracker's data link: "sent", or "queued" until
         the tracker next connects."""
         try:
-            r = await self._http.post("/api/commands/send",
+            r = await self._http.post("/commands/send",
                                       json={"deviceId": device_id, "type": "custom", "attributes": {"data": data}})
         except httpx.HTTPError as e:
             raise TraccarError(f"Traccar unreachable: {type(e).__name__}") from None
