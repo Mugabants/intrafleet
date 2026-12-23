@@ -138,10 +138,14 @@ All settings live in `.env`; see [.env.example](.env.example) for the full list.
 | `NEXT_PUBLIC_MAP_STYLE` | Optional MapLibre style URL (default: Carto Dark Matter) |
 | `SMTP_USER`, `SMTP_PASSWORD` | Gmail account and app password that send speed alert emails (see below) |
 
-### Speed alerts
+### Speed and zone alerts
 
-Each vehicle can have a speed limit and a list of email addresses (Records → Vehicles → Speed alert; company
-admins only). The backend checks the trackers every 30 seconds. Two readings in a row over the limit start a
+Each vehicle can have a speed limit, zones it must stay inside, and up to 10 email addresses (Records → Vehicles →
+Alerts; company admins only). Zones are circles (a centre point and a radius) made under Records → Zones. Two
+readings in a row outside a zone raise a "Left <zone>" alert and email; two back inside raise "Back in <zone>".
+Alerts show on the Alerts page, on the header bell, and as a pop-up while the app is open.
+
+Speed: The backend checks the trackers every 30 seconds. Two readings in a row over the limit start a
 spell of speeding: it shows under **Alerts** and each address gets one email. No new alert for the same
 vehicle within 5 minutes of the last spell ending.
 
