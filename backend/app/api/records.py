@@ -9,12 +9,15 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import Principal, audit, tenant
+from app.core.text import Litres, Money, OdometerKm, PricePerLitre, Registration, required_text
 from app.db import get_db
-from app.models import (Driver, DriverAssignment, Expense, FuelTransaction, MaintenanceRecord, Role, Vehicle)
+from app.models import (Driver, DriverAssignment, Expense, FuelTransaction, MaintenanceRecord, Role, Vehicle,
+                        VehicleZone, ZoneWatch)
 
 router = APIRouter()
 
@@ -72,9 +75,47 @@ def close_assignment(db: Session, vehicle: Vehicle, when: datetime | None = None
     vehicle.assigned_driver_id = None
 
 
+REGISTRATION_TAKEN = "Another vehicle already has this registration"
+
+
+def _same_registration(db: Session, org_id: uuid.UUID, registration: str, but: uuid.UUID | None = None) -> Vehicle | None:
+    """The client's vehicle with this registration in any mix of capitals: one in use first, else a removed one."""
+    q = select(Vehicle).where(Vehicle.organization_id == org_id, func.lower(Vehicle.registration) == registration.lower())
+    if but is not None:
+        q = q.where(Vehicle.id != but)
+    return db.scalars(q.order_by(Vehicle.deleted_at.is_not(None), Vehicle.deleted_at.desc())).first()
+
+
+def add_vehicle(db: Session, org_id: uuid.UUID, data: dict) -> tuple[Vehicle, bool]:
+    """A new vehicle, or the client's removed vehicle with the same registration brought back with its records.
+    Returns the vehicle and whether it was brought back. Details left empty keep what was on file."""
+    v = _same_registration(db, org_id, data["registration"])
+    if v is not None and v.deleted_at is None:
+        raise HTTPException(409, REGISTRATION_TAKEN)
+    restored = v is not None
+    if v is None:
+        v = Vehicle(organization_id=org_id, **data)
+        db.add(v)
+    else:
+        for k, val in data.items():
+            if val is not None:
+                setattr(v, k, val)
+        v.deleted_at, v.status = None, "active"
+        # alerts are set up afresh, so nobody from last time gets emails or texts
+        v.speed_limit_kmh, v.alert_emails, v.sms_number, v.tracker_sms_status, v.tracker_sms_at = None, [], None, None, None
+        for link in (VehicleZone, ZoneWatch):
+            db.execute(delete(link).where(link.vehicle_id == v.id))
+    try:
+        db.flush()
+    except IntegrityError:  # added by someone else at the same moment
+        db.rollback()
+        raise HTTPException(409, REGISTRATION_TAKEN)
+    return v, restored
+
+
 # ---------- drivers ----------
 class DriverIn(BaseModel):
-    full_name: str = Field(min_length=1, max_length=160)
+    full_name: required_text(160)
     phone: str | None = Field(default=None, max_length=40)
     email: EmailStr | None = None
     licence_number: str | None = Field(default=None, max_length=60)
@@ -83,7 +124,7 @@ class DriverIn(BaseModel):
 
 
 class DriverPatch(BaseModel):
-    full_name: str | None = Field(default=None, min_length=1, max_length=160)
+    full_name: required_text(160) | None = None
     phone: str | None = Field(default=None, max_length=40)
     email: EmailStr | None = None
     licence_number: str | None = Field(default=None, max_length=60)
@@ -163,19 +204,19 @@ def remove_driver(driver_id: uuid.UUID, p: Principal = Depends(tenant(EDITOR)), 
 
 # ---------- vehicles: edit + driver assignment ----------
 class VehiclePatch(BaseModel):
-    registration: str | None = Field(default=None, min_length=1, max_length=32)
-    name: str | None = None
-    make: str | None = None
-    model: str | None = None
+    registration: Registration | None = None
+    name: str | None = Field(default=None, max_length=120)
+    make: str | None = Field(default=None, max_length=60)
+    model: str | None = Field(default=None, max_length=60)
     year: int | None = Field(default=None, ge=1950, le=2100)
-    category: str | None = None
+    category: str | None = Field(default=None, max_length=40)
     vin: str | None = Field(default=None, max_length=32)
-    fuel_type: str | None = None
-    tank_capacity_l: float | None = Field(default=None, gt=0)
-    baseline_l_per_100km: float | None = Field(default=None, gt=0)
+    fuel_type: str | None = Field(default=None, max_length=20)
+    tank_capacity_l: float | None = Field(default=None, gt=0, le=100_000)
+    baseline_l_per_100km: float | None = Field(default=None, gt=0, le=1000)
     traccar_device_id: int | None = None
-    odometer_km: float | None = Field(default=None, ge=0)
-    group_name: str | None = None
+    odometer_km: OdometerKm | None = None
+    group_name: str | None = Field(default=None, max_length=80)
     insurance_expiry: date | None = None
     licence_expiry: date | None = None
     status: Literal["active", "in_workshop", "out_of_service"] | None = None
@@ -188,11 +229,13 @@ def update_vehicle(vehicle_id: uuid.UUID, body: VehiclePatch, p: Principal = Dep
     v = _owned(db, Vehicle, vehicle_id, p, "Vehicle")
     changes = body.model_dump(exclude_unset=True)
     _require(changes, "registration", "status")
-    if "registration" in changes:
-        clash = db.scalar(select(Vehicle.id).where(Vehicle.organization_id == p.org_id, Vehicle.id != v.id,
-                                                   Vehicle.registration == changes["registration"]))
-        if clash:
-            raise HTTPException(409, "Another vehicle already has this registration")
+    if changes.get("registration", v.registration) != v.registration:
+        clash = _same_registration(db, p.org_id, changes["registration"], but=v.id)
+        if clash is not None and clash.deleted_at is None:
+            raise HTTPException(409, REGISTRATION_TAKEN)
+        if clash is not None:
+            raise HTTPException(409, "A removed vehicle has this registration. Use Add vehicle with it to bring that "
+                                     "vehicle back with its records.")
     if "traccar_device_id" in changes:
         # tracker ids are small sequential numbers: only Intrafleet admins link them (Admin > Trackers)
         from app.api.routes import NO_TRACKER_LINKING
@@ -296,12 +339,12 @@ class FuelPatch(BaseModel):
     vehicle_id: uuid.UUID | None = None
     driver_id: uuid.UUID | None = None
     occurred_at: datetime | None = None
-    litres: float | None = Field(default=None, gt=0)
-    price_per_litre: float | None = Field(default=None, ge=0)
-    total_cost: float | None = Field(default=None, ge=0)
+    litres: Litres | None = None
+    price_per_litre: PricePerLitre | None = None
+    total_cost: Money | None = None
     currency: str | None = Field(default=None, min_length=3, max_length=3)
-    station: str | None = None
-    odometer_km: float | None = Field(default=None, ge=0)
+    station: str | None = Field(default=None, max_length=120)
+    odometer_km: OdometerKm | None = None
     notes: str | None = None
 
     @field_validator("occurred_at")
@@ -341,7 +384,7 @@ def list_fuel(vehicle_id: uuid.UUID | None = None, start: datetime | None = None
         q = q.where(FuelTransaction.occurred_at >= start)
     if end:
         q = q.where(FuelTransaction.occurred_at < end)
-    rows = db.execute(q.order_by(FuelTransaction.occurred_at.desc()).limit(limit).offset(offset)).all()
+    rows = db.execute(q.order_by(FuelTransaction.occurred_at.desc(), FuelTransaction.id).limit(limit).offset(offset)).all()
     return [_fuel_out(t, reg, name) for t, reg, name in rows]
 
 
@@ -385,14 +428,14 @@ class MaintenanceIn(BaseModel):
     vehicle_id: uuid.UUID
     kind: MaintKind
     status: MaintStatus = "completed"
-    description: str = Field(min_length=1, max_length=2000)
+    description: required_text(2000)
     performed_on: date
-    odometer_km: float | None = Field(default=None, ge=0)
-    cost: float | None = Field(default=None, ge=0)
+    odometer_km: OdometerKm | None = None
+    cost: Money | None = None
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     workshop: str | None = Field(default=None, max_length=120)
     next_due_on: date | None = None
-    next_due_km: float | None = Field(default=None, ge=0)
+    next_due_km: OdometerKm | None = None
     notes: str | None = None
 
     @model_validator(mode="after")
@@ -405,14 +448,14 @@ class MaintenanceIn(BaseModel):
 class MaintenancePatch(BaseModel):
     kind: MaintKind | None = None
     status: MaintStatus | None = None
-    description: str | None = Field(default=None, min_length=1, max_length=2000)
+    description: required_text(2000) | None = None
     performed_on: date | None = None
-    odometer_km: float | None = Field(default=None, ge=0)
-    cost: float | None = Field(default=None, ge=0)
+    odometer_km: OdometerKm | None = None
+    cost: Money | None = None
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     workshop: str | None = Field(default=None, max_length=120)
     next_due_on: date | None = None
-    next_due_km: float | None = Field(default=None, ge=0)
+    next_due_km: OdometerKm | None = None
     notes: str | None = None
 
 
@@ -426,7 +469,9 @@ def _maint_out(m: MaintenanceRecord, reg: str | None) -> dict:
 
 
 def _sync_workshop_status(db: Session, v: Vehicle) -> None:
-    """A vehicle with an open workshop job shows as in the workshop; it goes back to active when none remain."""
+    """A vehicle with an open workshop job shows as in the workshop; it goes back to active when none remain.
+    Call this only when a workshop job was opened, closed or removed: a vehicle set to "in workshop" by hand
+    stays that way when other jobs are logged."""
     open_job = db.scalar(select(MaintenanceRecord.id).where(MaintenanceRecord.vehicle_id == v.id,
                                                             MaintenanceRecord.status == "in_workshop"))
     if open_job and v.status == "active":
@@ -437,15 +482,16 @@ def _sync_workshop_status(db: Session, v: Vehicle) -> None:
 
 @router.get("/maintenance", tags=["maintenance"])
 def list_maintenance(vehicle_id: uuid.UUID | None = None, status: MaintStatus | None = None,
-                     limit: int = Query(200, ge=1, le=500), p: Principal = Depends(tenant()),
-                     db: Session = Depends(get_db)):
+                     limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0),
+                     p: Principal = Depends(tenant()), db: Session = Depends(get_db)):
     q = (select(MaintenanceRecord, Vehicle.registration).join(Vehicle, Vehicle.id == MaintenanceRecord.vehicle_id)
          .where(MaintenanceRecord.organization_id == p.org_id))
     if vehicle_id:
         q = q.where(MaintenanceRecord.vehicle_id == vehicle_id)
     if status:
         q = q.where(MaintenanceRecord.status == status)
-    rows = db.execute(q.order_by(MaintenanceRecord.performed_on.desc()).limit(limit)).all()
+    rows = db.execute(q.order_by(MaintenanceRecord.performed_on.desc(), MaintenanceRecord.created_at.desc(), MaintenanceRecord.id)
+                      .limit(limit).offset(offset)).all()
     return [_maint_out(m, reg) for m, reg in rows]
 
 
@@ -460,7 +506,8 @@ def add_maintenance(body: MaintenanceIn, p: Principal = Depends(tenant(EDITOR)),
     db.flush()
     if m.status == "completed":
         _bump_odometer(v, body.odometer_km)
-    _sync_workshop_status(db, v)
+    if m.status != "scheduled":  # planning a job says nothing about where the vehicle is now
+        _sync_workshop_status(db, v)
     audit(db, p, "maintenance_create", "maintenance_record", str(m.id))
     db.commit()
     return _maint_out(m, v.registration)
@@ -474,6 +521,7 @@ def update_maintenance(record_id: uuid.UUID, body: MaintenancePatch, p: Principa
     _require(changes, "kind", "status", "description", "performed_on")
     if changes.get("currency"):
         changes["currency"] = changes["currency"].upper()
+    was = m.status
     for k, val in changes.items():
         setattr(m, k, val)
     if m.cost is not None and not m.currency:
@@ -482,7 +530,8 @@ def update_maintenance(record_id: uuid.UUID, body: MaintenancePatch, p: Principa
     if m.status == "completed":
         _bump_odometer(v, float(m.odometer_km) if m.odometer_km is not None else None)
     db.flush()
-    _sync_workshop_status(db, v)
+    if m.status != was:
+        _sync_workshop_status(db, v)
     audit(db, p, "maintenance_update", "maintenance_record", str(m.id), {"fields": sorted(changes)})
     db.commit()
     return _maint_out(m, v.registration)
@@ -494,9 +543,11 @@ def delete_maintenance(record_id: uuid.UUID, p: Principal = Depends(tenant(EDITO
     v = db.get(Vehicle, m.vehicle_id)
     audit(db, p, "maintenance_delete", "maintenance_record", str(m.id),
           {"vehicle_id": str(m.vehicle_id), "kind": m.kind, "performed_on": m.performed_on.isoformat()})
+    was = m.status
     db.delete(m)
     db.flush()
-    _sync_workshop_status(db, v)
+    if was == "in_workshop":
+        _sync_workshop_status(db, v)
     db.commit()
 
 
@@ -507,7 +558,7 @@ ExpenseCategory = Literal["tolls", "insurance", "licensing", "parking", "fines",
 class ExpenseIn(BaseModel):
     vehicle_id: uuid.UUID | None = None  # null = fleet-wide cost
     category: ExpenseCategory
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0, le=9_999_999_999)
     currency: str = Field(min_length=3, max_length=3)
     incurred_on: date
     description: str | None = Field(default=None, max_length=2000)
@@ -516,7 +567,7 @@ class ExpenseIn(BaseModel):
 class ExpensePatch(BaseModel):
     vehicle_id: uuid.UUID | None = None
     category: ExpenseCategory | None = None
-    amount: float | None = Field(default=None, gt=0)
+    amount: float | None = Field(default=None, gt=0, le=9_999_999_999)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     incurred_on: date | None = None
     description: str | None = Field(default=None, max_length=2000)
@@ -530,7 +581,8 @@ def _expense_out(e: Expense, reg: str | None) -> dict:
 
 @router.get("/expenses", tags=["expenses"])
 def list_expenses(vehicle_id: uuid.UUID | None = None, start: date | None = None, end: date | None = None,
-                  limit: int = Query(200, ge=1, le=500), p: Principal = Depends(tenant()), db: Session = Depends(get_db)):
+                  limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0),
+                  p: Principal = Depends(tenant()), db: Session = Depends(get_db)):
     q = (select(Expense, Vehicle.registration).outerjoin(Vehicle, Vehicle.id == Expense.vehicle_id)
          .where(Expense.organization_id == p.org_id))
     if vehicle_id:
@@ -539,7 +591,7 @@ def list_expenses(vehicle_id: uuid.UUID | None = None, start: date | None = None
         q = q.where(Expense.incurred_on >= start)
     if end:
         q = q.where(Expense.incurred_on < end)
-    rows = db.execute(q.order_by(Expense.incurred_on.desc()).limit(limit)).all()
+    rows = db.execute(q.order_by(Expense.incurred_on.desc(), Expense.created_at.desc(), Expense.id).limit(limit).offset(offset)).all()
     return [_expense_out(e, reg) for e, reg in rows]
 
 

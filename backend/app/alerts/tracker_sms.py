@@ -56,6 +56,11 @@ def tracker_commands(registration: str, limit_kmh: float | None, zone: TrackerZo
     if number:
         cmds.append(f"setparam {6000 + SLOT - 1}:{number}")
     for group in (speed, geo):
-        cmds.append("setparam " + ";".join(f"{k}:{v}" for k, v in group.items()))
-    assert all(len(c) <= MAX_COMMAND for c in cmds)
+        cmd = "setparam "
+        for pair in (f"{k}:{v}" for k, v in group.items()):
+            if len(cmd) + 1 + len(pair) > MAX_COMMAND:  # a long name doesn't fit: carry on in another command
+                cmds.append(cmd.rstrip(";"))
+                cmd = "setparam "
+            cmd += pair + ";"
+        cmds.append(cmd.rstrip(";"))
     return cmds

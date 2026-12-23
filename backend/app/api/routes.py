@@ -12,10 +12,11 @@ from sqlalchemy.orm import Session
 
 from app.analytics import engine as an
 from app.api.deps import Principal, audit, get_principal, tenant
-from app.api.records import _bump_odometer, check_fuel_refs, close_assignment, to_utc
+from app.api.records import _bump_odometer, add_vehicle, check_fuel_refs, close_assignment, to_utc
 from app.core.security import (create_access_token, hash_refresh, hash_password, login_throttle,
                                new_refresh_token, verify_password)
 from app.core.config import get_settings
+from app.core.text import Litres, Money, OdometerKm, PricePerLitre, Registration
 from app.db import get_db
 from app.models import (FuelSource, FuelTransaction, Membership, Organization, RefreshToken, Role, User, Vehicle)
 from app.traccar.client import TraccarClient, TraccarError
@@ -74,7 +75,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     login_throttle.reset(key)
     org_id, role = None, Role.super_admin
     if not user.is_super_admin:
-        q = select(Membership).where(Membership.user_id == user.id)
+        q = select(Membership).where(Membership.user_id == user.id).order_by(Membership.created_at)
         if body.organization_id:
             q = q.where(Membership.organization_id == body.organization_id)
         m = db.scalars(q).first()
@@ -114,7 +115,7 @@ def refresh(request: Request, response: Response, body: RefreshIn | None = None,
         org = db.get(Organization, want) if want else None
         org_id = org.id if org is not None and org.deleted_at is None else None
     else:
-        q = select(Membership).where(Membership.user_id == user.id)
+        q = select(Membership).where(Membership.user_id == user.id).order_by(Membership.created_at)
         m = (db.scalars(q.where(Membership.organization_id == want)).first() if want else None) or db.scalars(q).first()
         if m is None:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "No organization membership")
@@ -142,24 +143,40 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 NO_TRACKER_LINKING = "Only Intrafleet admins can link trackers"
 
 class VehicleIn(BaseModel):
-    registration: str = Field(min_length=1, max_length=32)
-    name: str | None = None
-    make: str | None = None
-    model: str | None = None
+    registration: Registration
+    name: str | None = Field(default=None, max_length=120)
+    make: str | None = Field(default=None, max_length=60)
+    model: str | None = Field(default=None, max_length=60)
     year: int | None = Field(default=None, ge=1950, le=2100)
-    category: str | None = None
-    fuel_type: str | None = None
-    tank_capacity_l: float | None = Field(default=None, gt=0)
-    baseline_l_per_100km: float | None = Field(default=None, gt=0)
+    category: str | None = Field(default=None, max_length=40)
+    fuel_type: str | None = Field(default=None, max_length=20)
+    tank_capacity_l: float | None = Field(default=None, gt=0, le=100_000)
+    baseline_l_per_100km: float | None = Field(default=None, gt=0, le=1000)
     traccar_device_id: int | None = None
     vin: str | None = Field(default=None, max_length=32)
-    odometer_km: float | None = Field(default=None, ge=0)
-    group_name: str | None = None
+    odometer_km: OdometerKm | None = None
+    group_name: str | None = Field(default=None, max_length=80)
     insurance_expiry: date | None = None
     licence_expiry: date | None = None
 
 
-class VehicleOut(VehicleIn):
+class VehicleOut(BaseModel):
+    """What is on file, without the limits on what may be typed in: an old record must never stop the list loading."""
+    registration: str
+    name: str | None = None
+    make: str | None = None
+    model: str | None = None
+    year: int | None = None
+    category: str | None = None
+    fuel_type: str | None = None
+    tank_capacity_l: float | None = None
+    baseline_l_per_100km: float | None = None
+    traccar_device_id: int | None = None
+    vin: str | None = None
+    odometer_km: float | None = None
+    group_name: str | None = None
+    insurance_expiry: date | None = None
+    licence_expiry: date | None = None
     id: uuid.UUID
     status: str
     speed_limit_kmh: float | None = None
@@ -228,11 +245,10 @@ def create_vehicle(body: VehicleIn, p: Principal = Depends(tenant(Role.company_a
     if body.traccar_device_id is not None:
         # tracker ids are small sequential numbers: only Intrafleet admins link them (Admin > Trackers)
         raise HTTPException(status.HTTP_403_FORBIDDEN, NO_TRACKER_LINKING)
-    v = Vehicle(organization_id=p.org_id, **body.model_dump())
-    db.add(v)
-    db.flush()
-    audit(db, p, "vehicle_create", "vehicle", str(v.id))
+    v, restored = add_vehicle(db, p.org_id, body.model_dump())
+    audit(db, p, "vehicle_restore" if restored else "vehicle_create", "vehicle", str(v.id))
     db.commit()
+    db.refresh(v)
     return v
 
 
@@ -358,12 +374,12 @@ class FuelIn(BaseModel):
     vehicle_id: uuid.UUID
     driver_id: uuid.UUID | None = None
     occurred_at: datetime
-    litres: float = Field(gt=0)
-    price_per_litre: float | None = Field(default=None, ge=0)
-    total_cost: float | None = Field(default=None, ge=0)
+    litres: Litres
+    price_per_litre: PricePerLitre | None = None
+    total_cost: Money | None = None
     currency: str = Field(min_length=3, max_length=3)
-    station: str | None = None
-    odometer_km: float | None = Field(default=None, ge=0)
+    station: str | None = Field(default=None, max_length=120)
+    odometer_km: OdometerKm | None = None
     notes: str | None = None
 
     @field_validator("occurred_at")
