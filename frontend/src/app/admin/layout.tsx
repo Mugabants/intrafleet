@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { LogoMark } from "@/components/Logo";
 import { IconLogout } from "@/components/ops/icons";
 import { ThemeToggle } from "@/components/ops/AppShell";
-import { api, hasToken, logout, restoreSession, type Me } from "@/lib/api";
+import { api, ApiError, hasToken, logout, restoreSession, type Me } from "@/lib/api";
 
 /** The Admin area has its own frame: an admin who hasn't picked a client can't load the client pages' data. */
 export default function AdminLayout({ children }: { children: ReactNode }) {
@@ -25,15 +25,42 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  if (!me.data?.is_platform_admin) {
+  async function signOut() {
+    await logout();
+    router.replace("/login");
+  }
+  // The dashboard sends every 403 here, so this can also be someone who was removed from their company's team.
+  const noAccess = me.error instanceof ApiError && me.error.status === 403;
+  if (noAccess || !me.data?.is_platform_admin) {
+    const failed = !noAccess && !me.data;
     return (
       <div className="ops-root grid min-h-dvh place-items-center px-6 font-ops">
         <div role="alert" className="max-w-sm rounded-lg border border-ops-line bg-ops-panel p-6 text-sm shadow-float">
-          <p className="font-semibold text-ops-ink">Intrafleet admins only</p>
-          <p className="mt-1 text-ops-muted">This area is for the Intrafleet team. Your fleet is on the dashboard.</p>
-          <Link href="/dashboard" className="mt-4 inline-flex min-h-[36px] items-center rounded-md bg-ops-blue px-3 font-semibold text-ops-onblue hover:bg-ops-blue2">
-            Go to the dashboard
-          </Link>
+          <p className="font-semibold text-ops-ink">
+            {noAccess ? "You no longer have access" : failed ? "Could not load your account" : "Intrafleet admins only"}
+          </p>
+          <p className="mt-1 text-ops-muted">
+            {noAccess
+              ? "This account isn't on a company's team any more. Ask your company's admin for a new invitation."
+              : failed
+                ? (me.error as Error | null)?.message
+                : "This area is for the Intrafleet team. Your fleet is on the dashboard."}
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            {failed && (
+              <button type="button" onClick={() => me.refetch()} className="min-h-[36px] rounded-md bg-ops-blue px-3 font-semibold text-ops-onblue hover:bg-ops-blue2">
+                Try again
+              </button>
+            )}
+            {!failed && !noAccess && (
+              <Link href="/dashboard" className="inline-flex min-h-[36px] items-center rounded-md bg-ops-blue px-3 font-semibold text-ops-onblue hover:bg-ops-blue2">
+                Go to the dashboard
+              </Link>
+            )}
+            <button type="button" onClick={signOut} className="min-h-[36px] rounded-md border border-ops-line px-3 font-semibold text-ops-ink2 hover:bg-ops-canvas">
+              Sign out
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -52,10 +79,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         <ThemeToggle />
         <button
           type="button"
-          onClick={async () => {
-            await logout();
-            router.replace("/login");
-          }}
+          onClick={signOut}
           className="grid h-10 w-10 place-items-center rounded-md border border-ops-line text-ops-ink2 hover:bg-ops-canvas"
           aria-label="Sign out"
         >

@@ -9,11 +9,12 @@ import { IconAlert, IconBell, IconClose } from "./icons";
 
 const POLL_MS = 15_000;
 const TOAST_MS = 12_000;
+const LIMIT = 20;
 
 function useOpenAlerts() {
   return useQuery({
     queryKey: ["alerts", "bell"],
-    queryFn: () => api<AlertRow[]>("/alerts?status=open&limit=20"),
+    queryFn: () => api<AlertRow[]>(`/alerts?status=open&limit=${LIMIT}`),
     refetchInterval: POLL_MS,
     retry: false,
   });
@@ -72,7 +73,7 @@ export function NotificationBell({ urgent }: { urgent: number }) {
         <div role="dialog" aria-label="Notifications" className="absolute right-0 top-12 z-50 w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-lg border border-ops-line bg-ops-panel shadow-float">
           <div className="flex items-center justify-between border-b border-ops-line px-4 py-3">
             <span className="text-[14px] font-semibold text-ops-ink">Notifications</span>
-            <span className="text-[12px] text-ops-muted">{rows.length} open</span>
+            <span className="text-[12px] text-ops-muted">{rows.length === LIMIT ? `${LIMIT}+` : rows.length} open</span>
           </div>
           {rows.length === 0 ? (
             <p className="px-4 py-6 text-center text-[13px] text-ops-muted">No open alerts.</p>
@@ -113,16 +114,21 @@ export function NotificationBell({ urgent }: { urgent: number }) {
 export function AlertToasts() {
   const alerts = useOpenAlerts();
   const known = useRef<Set<string> | null>(null);
+  const newest = useRef(0);
   const [toasts, setToasts] = useState<AlertRow[]>([]);
 
   useEffect(() => {
     if (!alerts.data) return;
+    const at = (a: AlertRow) => new Date(a.created_at).getTime();
+    const since = newest.current;
+    newest.current = Math.max(since, ...alerts.data.map(at));
     if (known.current === null) {
       known.current = new Set(alerts.data.map((a) => a.id));
       return;
     }
-    const fresh = alerts.data.filter((a) => !known.current!.has(a.id));
-    fresh.forEach((a) => known.current!.add(a.id));
+    // marking one seen lets an older alert into the list: new to us, but not news
+    const fresh = alerts.data.filter((a) => !known.current!.has(a.id) && at(a) >= since);
+    alerts.data.forEach((a) => known.current!.add(a.id));
     if (fresh.length) setToasts((t) => [...fresh, ...t].slice(0, 3));
   }, [alerts.data]);
 

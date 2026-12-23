@@ -52,8 +52,12 @@ let refreshing: Promise<boolean> | null = null;
 const VIEWING_KEY = "viewing_client";
 const viewedClient = () => (typeof window === "undefined" ? null : window.sessionStorage.getItem(VIEWING_KEY));
 
+// Browser tabs share the refresh cookie, so they take turns too: two tabs refreshing together would sign one out.
+const oneTabAtATime = async (fn: () => Promise<boolean>): Promise<boolean> =>
+  typeof navigator !== "undefined" && navigator.locks ? await navigator.locks.request("intrafleet-refresh", fn) : fn();
+
 export function restoreSession(): Promise<boolean> {
-  refreshing ??= (async () => {
+  refreshing ??= oneTabAtATime(async () => {
     try {
       const org = viewedClient();
       const res = await fetch(`${API}/api/v1/auth/refresh`, {
@@ -68,10 +72,10 @@ export function restoreSession(): Promise<boolean> {
       return true;
     } catch {
       return false;
-    } finally {
-      refreshing = null;
     }
-  })();
+  }).finally(() => {
+    refreshing = null;
+  });
   return refreshing;
 }
 
@@ -89,6 +93,22 @@ async function send(path: string, init: RequestInit) {
 
 export const PASSWORD_CHANGE_REQUIRED = "Password change required";
 
+/** The API's reason for refusing a request, as a sentence. Refused form values come as a list, one entry per field. */
+function reason(detail: unknown): string {
+  if (typeof detail === "string") return detail;
+  if (!Array.isArray(detail)) return "";
+  return (detail as { loc?: unknown[]; msg?: string }[])
+    .map(({ loc, msg = "" }) => {
+      if (msg.startsWith("Value error, ")) return msg.slice("Value error, ".length);
+      const field = [...(loc ?? [])].reverse().find((x) => typeof x === "string" && x !== "body") as string | undefined;
+      if (!field) return msg;
+      const name = field.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+      return /^(String|Input) should /.test(msg) ? `${name} ${msg.replace(/^\w+ /, "")}` : `${name}: ${msg}`;
+    })
+    .filter(Boolean)
+    .join(". ");
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res = await send(path, init);
   // Access tokens expire after a few minutes: renew from the cookie once and retry.
@@ -99,7 +119,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     let detail = "";
     try {
       const body = (await res.json()) as { detail?: unknown };
-      if (typeof body.detail === "string") detail = body.detail;
+      detail = reason(body.detail);
     } catch {
       /* no JSON body */
     }

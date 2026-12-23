@@ -52,6 +52,7 @@ function ExpenseSheet({ editing, onClose }: { editing: ExpenseRec | "new"; onClo
         label="Vehicle"
         value={f.vehicle_id}
         onChange={set("vehicle_id")}
+        current={r?.registration}
         options={[{ value: "", label: "Whole fleet" }, ...(vehicles.data ?? []).map((v) => ({ value: v.id, label: v.registration }))]}
       />
       <TextField label="Amount" type="number" value={f.amount} onChange={set("amount")} required />

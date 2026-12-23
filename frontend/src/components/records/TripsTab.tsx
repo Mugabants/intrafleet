@@ -3,9 +3,9 @@ import { useState } from "react";
 import { Button, Empty, Panel, Pill, Table, Td } from "@/components/ops/ui";
 import { tripView } from "@/lib/ops/trips";
 import {
-  localDateTime, numOrNull, orNull, useCanEdit, useDrivers, useSave, useTrips, useVehicles, type TripRec, type TripStatus,
+  driverAfterPick, localDateTime, numOrNull, orNull, useCanEdit, useDrivers, useSave, useTrips, useVehicles, type TripRec, type TripStatus,
 } from "@/lib/records";
-import { DeleteButton, ErrorNote, RowButton, SelectField, Sheet, TextArea, TextField } from "./form";
+import { DeleteButton, ErrorNote, RowButton, SelectField, Sheet, TextArea, TextField, useArmed } from "./form";
 
 const STATUS_OPTIONS: { value: TripStatus; label: string }[] = [
   { value: "scheduled", label: "Scheduled" },
@@ -59,7 +59,7 @@ export function TripSheet({ editing, onClose }: { editing: TripRec | "new"; onCl
   });
   const set = (k: keyof Form) => (v: string) => setF((s) => ({ ...s, [k]: v }));
   const pickVehicle = (id: string) =>
-    setF((s) => ({ ...s, vehicle_id: id, driver_id: vehicles.data?.find((v) => v.id === id)?.assigned_driver_id ?? s.driver_id }));
+    setF((s) => ({ ...s, vehicle_id: id, driver_id: driverAfterPick(vehicles.data ?? [], s.vehicle_id, id, s.driver_id) }));
   const save = useSave<Record<string, unknown>>(isNew ? "POST" : "PATCH", () => (isNew ? "/trips" : `/trips/${r!.id}`));
   const started = f.status === "in_progress" || f.status === "completed";
   const done = f.status === "completed";
@@ -102,12 +102,14 @@ export function TripSheet({ editing, onClose }: { editing: TripRec | "new"; onCl
         required
         value={f.vehicle_id}
         onChange={pickVehicle}
+        current={r?.registration}
         options={(vehicles.data ?? []).map((v) => ({ value: v.id, label: v.name ? `${v.registration} · ${v.name}` : v.registration }))}
       />
       <SelectField
         label="Driver"
         value={f.driver_id}
         onChange={set("driver_id")}
+        current={r?.driver_name}
         options={[{ value: "", label: "Not set" }, ...(drivers.data ?? []).filter((d) => d.employment_status === "active" || d.id === f.driver_id).map((d) => ({ value: d.id, label: d.full_name }))]}
       />
       <TextField label="From" value={f.origin} onChange={set("origin")} required maxLength={160} />
@@ -179,7 +181,7 @@ export function FinishSheet({ trip, onClose }: { trip: TripRec; onClose: () => v
 export function TripActions({ trip, onEdit, onFinish }: { trip: TripRec; onEdit: () => void; onFinish: () => void }) {
   const start = useSave<Record<string, unknown>>("POST", () => `/trips/${trip.id}/start`);
   const cancel = useSave<Record<string, unknown>>("POST", () => `/trips/${trip.id}/cancel`);
-  const [armed, setArmed] = useState(false);
+  const [armed, setArmed] = useArmed();
   const err = start.error ?? cancel.error;
   return (
     <span className="inline-flex flex-wrap items-center justify-end gap-0.5">

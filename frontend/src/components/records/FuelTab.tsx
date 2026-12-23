@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { Button, Empty, Panel, Table, Td } from "@/components/ops/ui";
 import {
-  localDateTime, money, numOrNull, orNull, useCanEdit, useDrivers, useFuelLog, useOrgCurrency, useSave, useVehicles, type FuelRec,
+  driverAfterPick, localDateTime, money, numOrNull, orNull, useCanEdit, useDrivers, useFuelLog, useOrgCurrency, useSave, useVehicles, type FuelRec,
 } from "@/lib/records";
 import { DeleteButton, ErrorNote, RowButton, SelectField, Sheet, TextArea, TextField } from "./form";
 
@@ -30,9 +30,17 @@ function FuelSheet({ editing, onClose }: { editing: FuelRec | "new"; onClose: ()
   const set = (k: keyof Form) => (v: string) => setF((s) => ({ ...s, [k]: v }));
   // picking a vehicle fills in its current driver (still changeable)
   const pickVehicle = (id: string) =>
-    setF((s) => ({ ...s, vehicle_id: id, driver_id: vehicles.data?.find((v) => v.id === id)?.assigned_driver_id ?? s.driver_id }));
+    setF((s) => ({ ...s, vehicle_id: id, driver_id: driverAfterPick(vehicles.data ?? [], s.vehicle_id, id, s.driver_id) }));
   const save = useSave<Record<string, unknown>>(isNew ? "POST" : "PATCH", () => (isNew ? "/fuel" : `/fuel/${r!.id}`));
-  const computed = f.litres && f.price_per_litre ? (Number(f.litres) * Number(f.price_per_litre)).toFixed(2) : null;
+  const workedOut = (s: Form) => (s.litres && s.price_per_litre ? (Number(s.litres) * Number(s.price_per_litre)).toFixed(2) : null);
+  const computed = workedOut(f);
+  // a saved total that was just litres × price follows a correction to either; one typed from the receipt stays
+  const setPart = (k: "litres" | "price_per_litre") => (v: string) =>
+    setF((s) => {
+      const next = { ...s, [k]: v };
+      const was = workedOut(s);
+      return s.total_cost && was && Number(s.total_cost) === Number(was) ? { ...next, total_cost: workedOut(next) ?? "" } : next;
+    });
   const submit = () =>
     save.mutate(
       {
@@ -65,17 +73,19 @@ function FuelSheet({ editing, onClose }: { editing: FuelRec | "new"; onClose: ()
         required
         value={f.vehicle_id}
         onChange={pickVehicle}
+        current={r?.registration}
         options={(vehicles.data ?? []).map((v) => ({ value: v.id, label: v.name ? `${v.registration} · ${v.name}` : v.registration }))}
       />
       <SelectField
         label="Driver"
         value={f.driver_id}
         onChange={set("driver_id")}
+        current={r?.driver_name}
         options={[{ value: "", label: "Not recorded" }, ...(drivers.data ?? []).map((d) => ({ value: d.id, label: d.full_name }))]}
       />
       <TextField label="Date and time" type="datetime-local" value={f.occurred_at} onChange={set("occurred_at")} required />
-      <TextField label="Litres" type="number" value={f.litres} onChange={set("litres")} required />
-      <TextField label="Price per litre" type="number" value={f.price_per_litre} onChange={set("price_per_litre")} />
+      <TextField label="Litres" type="number" value={f.litres} onChange={setPart("litres")} required />
+      <TextField label="Price per litre" type="number" value={f.price_per_litre} onChange={setPart("price_per_litre")} />
       <TextField
         label="Total paid"
         type="number"
@@ -86,7 +96,7 @@ function FuelSheet({ editing, onClose }: { editing: FuelRec | "new"; onClose: ()
       />
       <TextField label="Currency" value={f.currency} onChange={set("currency")} required maxLength={3} hint="Three-letter code, e.g. USD or ZWG." />
       <TextField label="Odometer (km)" type="number" value={f.odometer_km} onChange={set("odometer_km")} />
-      <TextField label="Station" value={f.station} onChange={set("station")} wide />
+      <TextField label="Station" value={f.station} onChange={set("station")} wide maxLength={120} />
       <TextArea label="Notes" value={f.notes} onChange={set("notes")} />
     </Sheet>
   );

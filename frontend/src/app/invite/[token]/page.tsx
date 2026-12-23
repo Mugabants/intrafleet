@@ -1,4 +1,5 @@
 "use client";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
@@ -14,6 +15,7 @@ const input = "mt-1.5 h-11 w-full rounded-md border border-ops-line bg-ops-panel
 export default function InvitePage() {
   const { token } = useParams<{ token: string }>();
   const router = useRouter();
+  const qc = useQueryClient();
   const [info, setInfo] = useState<InviteInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -49,6 +51,7 @@ export default function InvitePage() {
         body: JSON.stringify({ password: pw, full_name: info.account_exists ? null : name.trim() }),
       });
       setToken(r.access_token);
+      qc.clear(); // someone else may have been signed in on this tab
       router.replace("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not accept the invitation");

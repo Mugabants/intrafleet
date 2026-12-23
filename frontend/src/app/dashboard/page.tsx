@@ -71,7 +71,7 @@ export default function Overview() {
 
         <Panel eyebrow="Fleet composition" title="Current operating state">
           <div className="flex items-center gap-5">
-            <Donut parts={counts.map(({ s, n }) => ({ label: STATUS_LABEL[s], value: n, color: STATUS_COLOR[s] }))} center={String(vehicles.length)} sub="vehicles" />
+            <Donut parts={counts.map(({ s, n }) => ({ label: STATUS_LABEL[s], value: n, color: STATUS_COLOR[s] }))} center={String(vehicles.length)} sub="tracked" />
             <ul className="flex-1 space-y-2">
               {counts.map(({ s, n }) => (
                 <li key={s} className="flex items-center gap-2 text-[13px]">

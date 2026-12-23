@@ -62,6 +62,7 @@ export function SelectField({
   hint,
   wide,
   disabled,
+  current,
 }: {
   label: string;
   value: string;
@@ -71,12 +72,18 @@ export function SelectField({
   hint?: string;
   wide?: boolean;
   disabled?: boolean;
+  /** what the saved value is called, for when it's no longer among the options (a removed vehicle or driver) */
+  current?: string | null;
 }) {
+  // the browser would show the first option for a value that isn't listed, while the form still held the real one
+  const all = options.some((o) => o.value === value)
+    ? options
+    : [{ value, label: value ? (current ? `${current} (removed)` : "Not in the list") : "Choose…" }, ...options];
   return (
     <Field label={required ? `${label} *` : label} hint={hint} wide={wide}>
       {(id) => (
         <select id={id} className={control} value={value} onChange={(e) => onChange(e.target.value)} required={required} disabled={disabled}>
-          {options.map((o) => (
+          {all.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
@@ -127,17 +134,22 @@ export function Sheet({
   children: ReactNode;
 }) {
   const panel = useRef<HTMLFormElement>(null);
+  // kept in a ref: pages pass a new onClose whenever their data refreshes, and that must not move the focus mid-typing
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
   useEffect(() => {
     if (!open) return;
     const before = document.activeElement as HTMLElement | null;
     panel.current?.querySelector<HTMLElement>("input, select, textarea")?.focus();
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && close.current();
     document.addEventListener("keydown", esc);
     return () => {
       document.removeEventListener("keydown", esc);
       before?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -201,14 +213,20 @@ export function RowButton({ children, onClick, tone = "blue", disabled }: { chil
   );
 }
 
-/** Delete with a second click to confirm, so one slip doesn't remove a record. */
-export function DeleteButton({ onConfirm, busy, what }: { onConfirm: () => void; busy?: boolean; what: string }) {
+/** Waiting for the second click of a two-click action; gives up after a few seconds. */
+export function useArmed() {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
     if (!armed) return;
     const t = setTimeout(() => setArmed(false), 4000);
     return () => clearTimeout(t);
   }, [armed]);
+  return [armed, setArmed] as const;
+}
+
+/** Delete with a second click to confirm, so one slip doesn't remove a record. */
+export function DeleteButton({ onConfirm, busy, what }: { onConfirm: () => void; busy?: boolean; what: string }) {
+  const [armed, setArmed] = useArmed();
   return armed ? (
     <RowButton tone="coral" onClick={onConfirm} disabled={busy}>
       {busy ? "Removing…" : `Confirm remove`}
