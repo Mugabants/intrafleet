@@ -162,6 +162,13 @@ class VehicleIn(BaseModel):
 class VehicleOut(VehicleIn):
     id: uuid.UUID
     status: str
+    speed_limit_kmh: float | None = None
+    alert_emails: list[str] = []
+
+    @field_validator("alert_emails", mode="before")
+    @classmethod
+    def _none_is_empty(cls, v):  # vehicles from before speed alerts have NULL here
+        return v or []
     assigned_driver_id: uuid.UUID | None = None
     model_config = {"from_attributes": True}
 

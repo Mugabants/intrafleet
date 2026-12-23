@@ -6,7 +6,7 @@ import enum
 import uuid
 from datetime import date, datetime, timezone
 
-from sqlalchemy import (JSON, Boolean, false, Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text,
+from sqlalchemy import (JSON, Boolean, false, Float, Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text,
                         UniqueConstraint)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -139,6 +139,9 @@ class Vehicle(UUIDPk, Stamped, Base):
     tracker_assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="active")
     group_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # speed alerts: None = off; who gets the email for this vehicle
+    speed_limit_kmh: Mapped[float | None] = mapped_column(Float, nullable=True)
+    alert_emails: Mapped[list] = mapped_column(JSON, default=list)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
@@ -172,6 +175,23 @@ class Alert(UUIDPk, Stamped, Base):
     dedupe_key: Mapped[str] = mapped_column(String(120))  # throttles floods: same key within cooldown => no new alert
     status: Mapped[str] = mapped_column(String(15), default="open")  # open|acknowledged|resolved
     assigned_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    # speeding alerts
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    top_speed_kmh: Mapped[float | None] = mapped_column(Float, nullable=True)
+    limit_kmh: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lon: Mapped[float | None] = mapped_column(Float, nullable=True)
+    email_status: Mapped[str | None] = mapped_column(String(20), nullable=True)  # sent|not_configured|no_recipients|failed
+
+
+class SpeedWatch(Base):
+    """Where the speed check got to for one vehicle, so a restart never repeats an alert or email."""
+    __tablename__ = "speed_watch"
+    vehicle_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("vehicles.id"), primary_key=True)
+    checked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    over_streak: Mapped[int] = mapped_column(Integer, default=0)
+    open_alert_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("alerts.id"), nullable=True)
+    last_ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AuditLog(UUIDPk, Stamped, Base):

@@ -13,13 +13,18 @@ from app.models import Base
 
 # (table, column, SQL type) added after the table first shipped
 COLUMNS = [("vehicles", "tracker_assigned_at", "TIMESTAMPTZ"),
-           ("users", "must_change_password", "BOOLEAN NOT NULL DEFAULT FALSE")]
+           ("users", "must_change_password", "BOOLEAN NOT NULL DEFAULT FALSE"),
+           ("vehicles", "speed_limit_kmh", "FLOAT"), ("vehicles", "alert_emails", "JSON"),
+           ("alerts", "started_at", "TIMESTAMPTZ"), ("alerts", "top_speed_kmh", "FLOAT"), ("alerts", "limit_kmh", "FLOAT"),
+           ("alerts", "lat", "FLOAT"), ("alerts", "lon", "FLOAT"), ("alerts", "email_status", "VARCHAR(20)")]
 
 
 def column_sql(kind: str, dialect: Dialect) -> str:
     """SQL type for a COLUMNS kind. Time-zone-aware timestamps must stay aware on Postgres."""
     if kind == "TIMESTAMPTZ":
         return "TIMESTAMP WITH TIME ZONE" if dialect.name == "postgresql" else "TIMESTAMP"
+    if kind == "FLOAT":
+        return "DOUBLE PRECISION" if dialect.name == "postgresql" else "FLOAT"
     return kind
 
 

@@ -22,7 +22,7 @@ def test_upgrade_adds_tracker_assigned_at_once(tmp_path):
     eng = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
     with eng.begin() as c:  # a vehicles table from before this change
         c.exec_driver_sql("CREATE TABLE vehicles (id CHAR(32) PRIMARY KEY, registration VARCHAR(32))")
-    assert upgrade(eng) == ["vehicles.tracker_assigned_at"]
+    assert "vehicles.tracker_assigned_at" in upgrade(eng)
     assert upgrade(eng) == []
     assert "tracker_assigned_at" in {c["name"] for c in inspect(eng).get_columns("vehicles")}
 
@@ -88,3 +88,16 @@ def test_create_admin_with_temporary_password(tmp_path, capsys):
         assert (u.email, u.is_super_admin, u.must_change_password) == ("new.admin@x.io", True, True)
         assert len(temp) >= 12 and verify_password(temp, u.password_hash)
     assert create_admin.main(["new.admin@x.io", "Again"], engine=eng) == 1  # never overwrites someone's account
+
+
+def test_upgrade_adds_speed_alert_columns(tmp_path):
+    eng = create_engine(f"sqlite:///{tmp_path / 'old_alerts.db'}")
+    with eng.begin() as c:
+        c.exec_driver_sql("CREATE TABLE vehicles (id CHAR(32) PRIMARY KEY, registration VARCHAR(32))")
+        c.exec_driver_sql("CREATE TABLE alerts (id CHAR(32) PRIMARY KEY, kind VARCHAR(40))")
+        c.exec_driver_sql("INSERT INTO vehicles VALUES ('v', 'AAA')")
+    added = set(upgrade(eng))
+    assert {"vehicles.speed_limit_kmh", "vehicles.alert_emails", "alerts.top_speed_kmh", "alerts.limit_kmh",
+            "alerts.lat", "alerts.lon", "alerts.email_status", "alerts.started_at"} <= added
+    with eng.connect() as c:  # existing vehicles: alerts off, no recipients
+        assert c.exec_driver_sql("SELECT speed_limit_kmh FROM vehicles").scalar() is None

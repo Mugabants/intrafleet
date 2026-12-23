@@ -204,6 +204,25 @@ def update_vehicle(vehicle_id: uuid.UUID, body: VehiclePatch, p: Principal = Dep
     return VehicleOut.model_validate(v)
 
 
+class SpeedAlertIn(BaseModel):
+    speed_limit_kmh: float | None = Field(default=None, ge=10, le=250)  # None = no alerts
+    alert_emails: list[EmailStr] = Field(default_factory=list, max_length=10)
+
+
+@router.put("/vehicles/{vehicle_id}/speed-alert", tags=["vehicles"])
+def set_speed_alert(vehicle_id: uuid.UUID, body: SpeedAlertIn, p: Principal = Depends(tenant(Role.company_admin)),
+                    db: Session = Depends(get_db)):
+    """Speed limit and who gets the email, for one vehicle. Company admins only."""
+    from app.api.routes import VehicleOut
+    v = _owned(db, Vehicle, vehicle_id, p, "Vehicle")
+    v.speed_limit_kmh = body.speed_limit_kmh
+    v.alert_emails = list(dict.fromkeys(str(e).lower() for e in body.alert_emails))  # lower-case, no repeats
+    audit(db, p, "vehicle_speed_alert", "vehicle", str(v.id),
+          {"speed_limit_kmh": v.speed_limit_kmh, "recipients": len(v.alert_emails)})
+    db.commit()
+    return VehicleOut.model_validate(v)
+
+
 class AssignIn(BaseModel):
     driver_id: uuid.UUID | None  # null = unassign
     notes: str | None = Field(default=None, max_length=500)
