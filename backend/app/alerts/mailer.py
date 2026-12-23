@@ -25,7 +25,7 @@ def send_email(to: list[str], subject: str, body: str, smtp_factory=smtplib.SMTP
     if not (s.smtp_user and s.smtp_password):
         return "not_configured"
     msg = EmailMessage()
-    msg["From"] = formataddr(("Intrafleet alerts", s.mail_from or s.smtp_user))
+    msg["From"] = formataddr(("Intrafleet alerts", s.smtp_from or s.smtp_user))
     msg["To"] = ", ".join(to)
     msg["Subject"] = subject
     msg.set_content(body)

@@ -20,6 +20,7 @@ services:
       ENVIRONMENT: production
       DEMO_MODE: "false"
       CORS_ORIGINS: https://${APP_DOMAIN:?Set APP_DOMAIN in .env}
+      APP_URL: https://${APP_DOMAIN}
 
   frontend:
     ports: !reset []

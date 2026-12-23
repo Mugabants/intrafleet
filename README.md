@@ -136,6 +136,22 @@ All settings live in `.env`; see [.env.example](.env.example) for the full list.
 | `TRACCAR_BASE_URL`, `TRACCAR_TOKEN` | Backend access to the Traccar API (server-side only) |
 | `APP_DOMAIN` | Production domain used by Caddy |
 | `NEXT_PUBLIC_MAP_STYLE` | Optional MapLibre style URL (default: Carto Dark Matter) |
+| `SMTP_USER`, `SMTP_PASSWORD` | Gmail account and app password that send speed alert emails (see below) |
+
+### Speed alerts
+
+Each vehicle can have a speed limit and a list of email addresses (Records → Vehicles → Speed alert; company
+admins only). The backend checks the trackers every 30 seconds. Two readings in a row over the limit start a
+spell of speeding: it shows under **Alerts** and each address gets one email. No new alert for the same
+vehicle within 5 minutes of the last spell ending.
+
+Emails go out from `SMTP_USER` (intrafleet4@gmail.com) through Gmail. Gmail needs an **app password** for this:
+sign in to that Google account, turn on 2-Step Verification, then Security → App passwords → create one and
+put the 16 characters after `SMTP_PASSWORD=` in `backend/.env` (and in the server's `.env`). Check it with:
+
+```powershell
+cd backend; .venv\Scripts\python -m app.alerts.mailer you@example.com
+```
 
 ## Security
 

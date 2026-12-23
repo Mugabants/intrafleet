@@ -27,6 +27,10 @@ TRACCAR_DB_PASSWORD={traccar_db}
 TRACCAR_EMAIL=
 TRACCAR_PASSWORD=
 
+# Speed alert emails: the Gmail app password for SMTP_USER (README, "Speed alerts"). Empty = in-app alerts only.
+SMTP_USER=intrafleet4@gmail.com
+SMTP_PASSWORD=
+
 ACCESS_TOKEN_MINUTES=15
 REFRESH_TOKEN_DAYS=14
 NEXT_PUBLIC_MAP_STYLE=

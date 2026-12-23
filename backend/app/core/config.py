@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
-    mail_from: str = ""  # defaults to smtp_user
+    smtp_from: str = ""  # sender address; defaults to smtp_user
     app_url: str = "http://localhost:3000"  # for links in emails
 
     login_max_attempts: int = 5
