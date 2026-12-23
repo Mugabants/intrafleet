@@ -164,6 +164,7 @@ class VehicleOut(VehicleIn):
     status: str
     speed_limit_kmh: float | None = None
     alert_emails: list[str] = []
+    zone_ids: list[str] = []
 
     @field_validator("alert_emails", mode="before")
     @classmethod

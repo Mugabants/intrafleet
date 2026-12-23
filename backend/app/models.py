@@ -142,6 +142,12 @@ class Vehicle(UUIDPk, Stamped, Base):
     # speed alerts: None = off; who gets the email for this vehicle
     speed_limit_kmh: Mapped[float | None] = mapped_column(Float, nullable=True)
     alert_emails: Mapped[list] = mapped_column(JSON, default=list)
+    zone_links: Mapped[list["VehicleZone"]] = relationship(lazy="selectin", viewonly=True)
+
+    @property
+    def zone_ids(self) -> list[str]:
+        """Zones this vehicle must stay inside."""
+        return sorted(str(link.zone_id) for link in self.zone_links)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
@@ -182,6 +188,7 @@ class Alert(UUIDPk, Stamped, Base):
     lat: Mapped[float | None] = mapped_column(Float, nullable=True)
     lon: Mapped[float | None] = mapped_column(Float, nullable=True)
     email_status: Mapped[str | None] = mapped_column(String(20), nullable=True)  # sent|not_configured|no_recipients|failed
+    zone_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("zones.id"), nullable=True)  # zone alerts only
 
 
 class SpeedWatch(Base):
@@ -192,6 +199,35 @@ class SpeedWatch(Base):
     over_streak: Mapped[int] = mapped_column(Integer, default=0)
     open_alert_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("alerts.id"), nullable=True)
     last_ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Zone(UUIDPk, Stamped, Base):
+    """A named circle a client's vehicles can be told to stay inside."""
+    __tablename__ = "zones"
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    center_lat: Mapped[float] = mapped_column(Float)
+    center_lon: Mapped[float] = mapped_column(Float)
+    radius_km: Mapped[float] = mapped_column(Float)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class VehicleZone(Base):
+    """A vehicle must stay inside this zone. Rows go when the zone is deleted or unassigned."""
+    __tablename__ = "vehicle_zones"
+    vehicle_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("vehicles.id"), primary_key=True)
+    zone_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("zones.id"), primary_key=True)
+
+
+class ZoneWatch(Base):
+    """Where the zone check got to for one vehicle and zone, so a restart never repeats an alert or email."""
+    __tablename__ = "zone_watch"
+    vehicle_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("vehicles.id"), primary_key=True)
+    zone_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("zones.id"), primary_key=True)
+    inside: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    pending: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    streak: Mapped[int] = mapped_column(Integer, default=0)
+    checked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AuditLog(UUIDPk, Stamped, Base):

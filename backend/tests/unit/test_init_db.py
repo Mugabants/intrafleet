@@ -101,3 +101,10 @@ def test_upgrade_adds_speed_alert_columns(tmp_path):
             "alerts.lat", "alerts.lon", "alerts.email_status", "alerts.started_at"} <= added
     with eng.connect() as c:  # existing vehicles: alerts off, no recipients
         assert c.exec_driver_sql("SELECT speed_limit_kmh FROM vehicles").scalar() is None
+
+
+def test_upgrade_adds_alert_zone_column(tmp_path):
+    eng = create_engine(f"sqlite:///{tmp_path / 'old_zone.db'}")
+    with eng.begin() as c:
+        c.exec_driver_sql("CREATE TABLE alerts (id CHAR(32) PRIMARY KEY, kind VARCHAR(40))")
+    assert "alerts.zone_id" in upgrade(eng)

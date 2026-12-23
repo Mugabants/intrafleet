@@ -16,13 +16,16 @@ COLUMNS = [("vehicles", "tracker_assigned_at", "TIMESTAMPTZ"),
            ("users", "must_change_password", "BOOLEAN NOT NULL DEFAULT FALSE"),
            ("vehicles", "speed_limit_kmh", "FLOAT"), ("vehicles", "alert_emails", "JSON"),
            ("alerts", "started_at", "TIMESTAMPTZ"), ("alerts", "top_speed_kmh", "FLOAT"), ("alerts", "limit_kmh", "FLOAT"),
-           ("alerts", "lat", "FLOAT"), ("alerts", "lon", "FLOAT"), ("alerts", "email_status", "VARCHAR(20)")]
+           ("alerts", "lat", "FLOAT"), ("alerts", "lon", "FLOAT"), ("alerts", "email_status", "VARCHAR(20)"),
+           ("alerts", "zone_id", "UUID")]
 
 
 def column_sql(kind: str, dialect: Dialect) -> str:
     """SQL type for a COLUMNS kind. Time-zone-aware timestamps must stay aware on Postgres."""
     if kind == "TIMESTAMPTZ":
         return "TIMESTAMP WITH TIME ZONE" if dialect.name == "postgresql" else "TIMESTAMP"
+    if kind == "UUID":  # how SQLAlchemy stores uuid.UUID on each database
+        return "UUID" if dialect.name == "postgresql" else "CHAR(32)"
     if kind == "FLOAT":
         return "DOUBLE PRECISION" if dialect.name == "postgresql" else "FLOAT"
     return kind
