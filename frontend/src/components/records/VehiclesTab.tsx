@@ -78,11 +78,11 @@ function VehicleSheet({ editing, onClose }: { editing: VehicleRec | "new"; onClo
       error={save.error?.message}
     >
       <TextField label="Registration" value={f.registration} onChange={set("registration")} required maxLength={32} />
-      <TextField label="Display name" value={f.name} onChange={set("name")} placeholder="e.g. Isuzu Truck 1" />
-      <TextField label="Make" value={f.make} onChange={set("make")} />
-      <TextField label="Model" value={f.model} onChange={set("model")} />
+      <TextField label="Display name" value={f.name} onChange={set("name")} maxLength={120} placeholder="e.g. Isuzu Truck 1" />
+      <TextField label="Make" value={f.make} onChange={set("make")} maxLength={60} />
+      <TextField label="Model" value={f.model} onChange={set("model")} maxLength={60} />
       <TextField label="Year" type="number" min="1950" step="1" value={f.year} onChange={set("year")} />
-      <TextField label="Category" value={f.category} onChange={set("category")} placeholder="Truck, van, bike…" />
+      <TextField label="Category" value={f.category} onChange={set("category")} maxLength={40} placeholder="Truck, van, bike…" />
       <SelectField
         label="Fuel type"
         value={f.fuel_type}
@@ -94,7 +94,7 @@ function VehicleSheet({ editing, onClose }: { editing: VehicleRec | "new"; onClo
       <TextField label="Expected L/100 km" type="number" value={f.baseline_l_per_100km} onChange={set("baseline_l_per_100km")} hint="Baseline for spotting unusual fuel use." />
       <TextField label="Insurance expires" type="date" value={f.insurance_expiry} onChange={set("insurance_expiry")} />
       <TextField label="Licence disc expires" type="date" value={f.licence_expiry} onChange={set("licence_expiry")} />
-      <TextField label="Group" value={f.group_name} onChange={set("group_name")} placeholder="Depot or department" />
+      <TextField label="Group" value={f.group_name} onChange={set("group_name")} maxLength={80} placeholder="Depot or department" />
       <TextField label="VIN" value={f.vin} onChange={set("vin")} maxLength={32} />
       <TextField
         label="GPS tracker"

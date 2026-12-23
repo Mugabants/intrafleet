@@ -21,7 +21,7 @@ function ZoneSheet({ editing, onClose }: { editing: ZoneRec | "new"; onClose: ()
   const submit = () => {
     const la = numOrNull(lat), lo = numOrNull(lon), r = numOrNull(radius);
     if (!name.trim()) return setProblem("Give the zone a name.");
-    if (la == null || la < -90 || la > 90 || lo == null || lo < -180 || lo > 180)
+    if (la == null || lo == null || !(Math.abs(la) <= 90 && Math.abs(lo) <= 180)) // letters give NaN, which fails here too
       return setProblem("Enter the centre as latitude and longitude, e.g. -17.8292 and 31.0522 for Harare.");
     if (r == null || r <= 0 || r > 500) return setProblem("Set a radius between 0.1 and 500 km.");
     setProblem(null);
@@ -38,7 +38,7 @@ function ZoneSheet({ editing, onClose }: { editing: ZoneRec | "new"; onClose: ()
       busy={save.isPending}
       error={problem ?? save.error?.message}
     >
-      <TextField label="Name" required value={name} onChange={setName} placeholder="Harare" wide />
+      <TextField label="Name" required value={name} onChange={setName} placeholder="Harare" maxLength={80} wide />
       <TextField label="Centre latitude" required value={lat} onChange={setLat} placeholder="-17.8292" hint="Right-click a spot in Google Maps to copy its coordinates." />
       <TextField label="Centre longitude" required value={lon} onChange={setLon} placeholder="31.0522" />
       <TextField label="Radius (km)" required type="number" min="0.1" step="0.1" value={radius} onChange={setRadius} />

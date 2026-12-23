@@ -1,4 +1,5 @@
 "use client";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
@@ -7,13 +8,18 @@ import { homePath, login, restoreSession } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
+  const qc = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Already signed in on this browser? Go straight to the dashboard.
   useEffect(() => {
-    restoreSession().then(async (ok) => ok && router.replace(await homePath().catch(() => "/dashboard")));
-  }, [router]);
+    restoreSession().then(async (ok) => {
+      if (!ok) return;
+      qc.clear(); // whoever was signed in on this tab before may have been someone else
+      router.replace(await homePath().catch(() => "/dashboard"));
+    });
+  }, [router, qc]);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -28,6 +34,7 @@ export default function LoginPage() {
     setError(null);
     try {
       await login(email, password);
+      qc.clear(); // nothing loaded for the previous person or client carries over
       router.push(await homePath().catch(() => "/dashboard"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign in failed");

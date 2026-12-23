@@ -7,7 +7,7 @@ import { LogoMark } from "@/components/Logo";
 import { AlertToasts, NotificationBell } from "./Notifications";
 import { api, logout, viewAs, type Me } from "@/lib/api";
 import { ago } from "@/lib/format";
-import { POLL_MS, useLiveFleet, useNow, useOps } from "@/lib/ops/useOps";
+import { POLL_MS, useLiveFleet, useNow } from "@/lib/ops/useOps";
 import {
   IconAlert, IconAnalytics, IconClose, IconDrivers, IconFuel, IconLogout, IconMenu, IconOverview,
   IconEdit, IconMoon, IconTeam, IconReport, IconRoute, IconSearch, IconSun, IconTruck, IconWrench,
@@ -15,7 +15,7 @@ import {
 import { setOpsTheme, useOpsTheme } from "@/lib/ops/theme";
 import { fleetExceptions, useFleetRecords } from "@/lib/ops/fleetRecords";
 import { tripView } from "@/lib/ops/trips";
-import { useTrips } from "@/lib/records";
+import { useTrips, useVehicles } from "@/lib/records";
 
 type NavItem = { href: string; label: string; icon: (p: { size?: number }) => ReactElement; badge?: number; badgeTone?: "amber" | "coral" };
 
@@ -58,7 +58,7 @@ function LiveState() {
 
 function GlobalSearch() {
   const router = useRouter();
-  const ops = useOps();
+  const live = useLiveFleet();
   const rec = useFleetRecords();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
@@ -67,14 +67,16 @@ function GlobalSearch() {
   const results = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!s) return [];
-    const veh = ops.vehicles
+    // every vehicle on file; the ones without a tracker aren't on the live map, so they open under Records
+    const onMap = new Set((live.data ?? []).map((v) => v.vehicle_id));
+    const veh = rec.vehicles
       .filter((v) => v.registration.toLowerCase().includes(s) || (v.name ?? "").toLowerCase().includes(s))
-      .map((v) => ({ key: v.id, kind: "Vehicle", title: v.registration, sub: v.name ?? "", href: `${NAV_BASE}/live?v=${encodeURIComponent(v.id)}` }));
+      .map((v) => ({ key: v.id, kind: "Vehicle", title: v.registration, sub: v.name ?? "", href: onMap.has(v.id) ? `${NAV_BASE}/live?v=${encodeURIComponent(v.id)}` : `${NAV_BASE}/records?tab=vehicles` }));
     const drv = rec.drivers
       .filter((d) => d.full_name.toLowerCase().includes(s))
       .map((d) => ({ key: d.id, kind: "Driver", title: d.full_name, sub: d.vehicle_registration ?? "No vehicle", href: `${NAV_BASE}/drivers?d=${encodeURIComponent(d.id)}` }));
     return [...veh, ...drv].slice(0, 8);
-  }, [q, ops, rec.drivers]);
+  }, [q, live.data, rec.vehicles, rec.drivers]);
 
   useEffect(() => {
     const close = (e: MouseEvent) => box.current && !box.current.contains(e.target as Node) && setOpen(false);
@@ -152,7 +154,8 @@ function GlobalSearch() {
 function Sidebar({ nav, pathname, onNavigate, me }: { nav: NavItem[]; pathname: string; onNavigate?: () => void; me?: Me }) {
   const router = useRouter();
   const live = useLiveFleet();
-  const vehicles = live.data ?? [];
+  const vehicles = live.data ?? []; // the ones with a tracker
+  const total = useVehicles().data?.length;
   const reporting = vehicles.filter((v) => v.connectivity === "online" || v.status === "parked").length;
   const isDemo = vehicles.some((v) => v.is_demo) || me?.is_demo;
   return (
@@ -173,7 +176,7 @@ function Sidebar({ nav, pathname, onNavigate, me }: { nav: NavItem[]; pathname: 
         </span>
         <span className="min-w-0">
           <span className="block truncate text-[13px] font-semibold text-ops-ink">{me?.organization ?? "Intrafleet Tech"}</span>
-          <span className="block text-[11.5px] text-ops-muted">Harare · {vehicles.length} vehicles</span>
+          <span className="block text-[11.5px] text-ops-muted">{total == null ? "Loading vehicles…" : `${total} vehicle${total === 1 ? "" : "s"}`}</span>
         </span>
       </div>
 

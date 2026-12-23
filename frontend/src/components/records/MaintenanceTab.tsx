@@ -70,14 +70,15 @@ function MaintSheet({ editing, onClose }: { editing: MaintRec | "new"; onClose: 
         value={f.vehicle_id}
         onChange={set("vehicle_id")}
         disabled={!isNew}
+        current={r?.registration}
         options={(vehicles.data ?? []).map((v) => ({ value: v.id, label: v.name ? `${v.registration} · ${v.name}` : v.registration }))}
       />
       <SelectField label="Type" required value={f.kind} onChange={set("kind")} options={MAINT_KINDS.map((x) => ({ value: x, label: label(x) }))} />
       <SelectField label="Status" required value={f.status} onChange={set("status")} options={MAINT_STATUSES.map((x) => ({ value: x, label: label(x) }))} />
       <TextField label={f.status === "scheduled" ? "Planned date" : "Date"} type="date" value={f.performed_on} onChange={set("performed_on")} required />
-      <TextField label="What was done" value={f.description} onChange={set("description")} required wide placeholder="e.g. 10,000 km service, oil and filters" />
+      <TextField label="What was done" value={f.description} onChange={set("description")} required wide maxLength={2000} placeholder="e.g. 10,000 km service, oil and filters" />
       <TextField label="Odometer (km)" type="number" value={f.odometer_km} onChange={set("odometer_km")} />
-      <TextField label="Workshop" value={f.workshop} onChange={set("workshop")} />
+      <TextField label="Workshop" value={f.workshop} onChange={set("workshop")} maxLength={120} />
       <TextField label="Cost" type="number" value={f.cost} onChange={set("cost")} />
       <TextField label="Currency" value={f.currency} onChange={set("currency")} maxLength={3} required={f.cost !== ""} />
       <TextField label="Next due date" type="date" value={f.next_due_on} onChange={set("next_due_on")} />

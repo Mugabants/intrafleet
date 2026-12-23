@@ -8,7 +8,7 @@ import type { Kpi } from "@/lib/ops/demoOps";
 import { STATUS_TEXT, attainment, fmtValue, kpiStatus, reading, targetText } from "@/lib/ops/kpi";
 import { fleetExceptions, fleetKpis, spendByCurrency, spendLines, startOfMonth, useFleetRecords } from "@/lib/ops/fleetRecords";
 import { useLiveFleet } from "@/lib/ops/useOps";
-import { money, useOrgCurrency } from "@/lib/records";
+import { money, todayIso, useOrgCurrency } from "@/lib/records";
 
 const SEVERITIES = ["All", "Urgent", "Watch"] as const;
 type Sev = (typeof SEVERITIES)[number];
@@ -21,7 +21,8 @@ function csvCell(v: string) {
 }
 
 function download(name: string, rows: string[][]) {
-  const blob = new Blob([rows.map((r) => r.map(csvCell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
+  // the leading mark tells Excel the file is UTF-8; without it ≥ and · come out garbled
+  const blob = new Blob(["\ufeff" + rows.map((r) => r.map(csvCell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = name;
@@ -66,11 +67,11 @@ export default function ReportsPage() {
     const start = startOfMonth(today, MONTHS - 1 - i);
     const end = startOfMonth(today, MONTHS - 2 - i);
     const total = lines.filter((l) => l.currency === orgCurrency && l.date >= start && l.date < end).reduce((s, l) => s + l.amount, 0);
-    return { label: start.toLocaleDateString("en-GB", { month: "short" }), total: Math.round(total) };
+    return { label: start.toLocaleDateString("en-GB", { month: "short" }), total };
   });
   const otherCurrencies = [...new Set(lines.map((l) => l.currency))].filter((c) => c !== orgCurrency);
 
-  const stamp = today.toISOString().slice(0, 10);
+  const stamp = todayIso();
   const exportCsv = () =>
     download(`intrafleet-report-${stamp}.csv`, [
       ["Area", "Metric", "Actual", "Target", "Reading", "Status", "Note"],
@@ -146,7 +147,7 @@ export default function ReportsPage() {
             <BarChart
               ariaLabel={`Total spend in ${orgCurrency} for each of the last ${MONTHS} months`}
               labels={monthly.map((m) => m.label)}
-              values={monthly.map((m) => m.total)}
+              values={monthly.map((m) => Math.round(m.total))}
               color={C.blue}
               format={(v) => (v >= 1000 ? `${(v / 1000).toLocaleString("en-US", { maximumFractionDigits: 1 })}k` : v.toLocaleString("en-US"))}
             />

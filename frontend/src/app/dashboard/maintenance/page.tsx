@@ -5,7 +5,7 @@ import { C } from "@/components/ops/charts";
 import { BarRow, Empty, KpiStrip, PageHeader, Panel, Pill, Segmented, Table, Td, fmtNum, type Tone } from "@/components/ops/ui";
 import type { Kpi } from "@/lib/ops/demoOps";
 import { useFleetRecords, type ServiceRow, type ServiceState } from "@/lib/ops/fleetRecords";
-import { label, money, shortDate } from "@/lib/records";
+import { label, money, shortDate, useCanEdit } from "@/lib/records";
 
 const STATE_TONE: Record<ServiceState, Tone> = { Available: "good", "Due soon": "watch", Overdue: "bad", "In workshop": "info", "No schedule": "neutral" };
 const VIEWS = ["All", "Available", "Due soon", "Overdue", "In workshop", "No schedule"] as const;
@@ -33,6 +33,7 @@ function DueCell({ r }: { r: ServiceRow }) {
 
 export default function MaintenancePage() {
   const rec = useFleetRecords();
+  const canEdit = useCanEdit();
   const [view, setView] = useState<View>("All");
   const m = rec.service;
   const count = (s: ServiceState) => m.filter((x) => x.state === s).length;
@@ -67,7 +68,7 @@ export default function MaintenancePage() {
         sub="Service status comes from each vehicle's odometer and the next service recorded on its last completed job."
         actions={
           <Link href="/dashboard/records?tab=maintenance" className="inline-flex min-h-[36px] items-center rounded-md border border-ops-line bg-ops-panel px-3 text-[13px] font-semibold text-ops-ink hover:bg-ops-canvas">
-            Log maintenance
+            {canEdit ? "Log maintenance" : "Maintenance log"}
           </Link>
         }
       />

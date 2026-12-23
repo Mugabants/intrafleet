@@ -36,7 +36,7 @@ export default function AlertsPage() {
   const rows = alerts.data ?? [];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 p-4 sm:p-6">
       <PageHeader
         eyebrow="Alerts"
         title="Speed and zone alerts"

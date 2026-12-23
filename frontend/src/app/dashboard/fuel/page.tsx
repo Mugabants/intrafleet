@@ -4,9 +4,9 @@ import { useMemo, useState } from "react";
 import { BarChart, C, LineChart } from "@/components/ops/charts";
 import { Empty, KpiStrip, PageHeader, Panel, Pill, SampleBadge, Segmented, Table, Td, fmtDay, fmtNum } from "@/components/ops/ui";
 import type { Kpi } from "@/lib/ops/demoOps";
-import { fuelEfficiency, useFleetRecords } from "@/lib/ops/fleetRecords";
+import { fleetKpis, fuelEfficiency, useFleetRecords } from "@/lib/ops/fleetRecords";
 import { useOps } from "@/lib/ops/useOps";
-import { money } from "@/lib/records";
+import { money, useCanEdit } from "@/lib/records";
 
 const RANGES = ["7 days", "14 days", "30 days", "90 days"] as const;
 type Range = (typeof RANGES)[number];
@@ -16,6 +16,7 @@ const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
 export default function FuelPage() {
   const rec = useFleetRecords();
+  const canEdit = useCanEdit();
   const ops = useOps(); // idle figures need tracker telemetry, still sample
   const [range, setRange] = useState<Range>("30 days");
   const n = Number.parseInt(range, 10);
@@ -51,14 +52,10 @@ export default function FuelPage() {
   const fleetL = measured.reduce((s, e) => s + e.litres, 0);
   const fleetKm = measured.reduce((s, e) => s + e.km, 0);
   const fleetAvg = fleetKm ? (fleetL / fleetKm) * 100 : null;
-  const withBase = measured.filter((e) => e.vehicle.baseline_l_per_100km);
-  const baseAvg = withBase.length ? withBase.reduce((s, e) => s + e.vehicle.baseline_l_per_100km!, 0) / withBase.length : null;
   const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : 0);
 
   const kpis: Kpi[] = [
-    fleetAvg != null && baseAvg != null
-      ? { id: "eff", label: "Fuel use vs expected", actual: Math.round(fleetAvg * 10) / 10, target: Math.round(baseAvg * 10) / 10, unit: "L/100km", better: "lower", decimals: 1, note: `Fill-to-fill over the last 90 days, ${measured.length} vehicle${measured.length === 1 ? "" : "s"}` }
-      : { id: "eff", label: "Vehicles with a fuel reading", actual: pct(measured.length, rec.vehicles.length), target: 100, unit: "%", better: "higher", decimals: 1, note: "Needs two refuels with odometer readings per vehicle" },
+    fleetKpis(rec).fuel, // the same reading as Overview and Reports
     ...(fills.length === 0
       ? []
       : ([
@@ -80,7 +77,7 @@ export default function FuelPage() {
           <>
             <Segmented label="Period" value={range} options={RANGES} onChange={setRange} />
             <Link href="/dashboard/records?tab=fuel" className="inline-flex min-h-[36px] items-center rounded-md border border-ops-line bg-ops-panel px-3 text-[13px] font-semibold text-ops-ink hover:bg-ops-canvas">
-              Record refuel
+              {canEdit ? "Record refuel" : "Fuel log"}
             </Link>
           </>
         }

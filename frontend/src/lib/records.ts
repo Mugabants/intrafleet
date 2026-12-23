@@ -146,12 +146,24 @@ export const useIsAdmin = () => {
 export const useOrgCurrency = () => useMe().data?.currency ?? "USD";
 
 export type ZoneRec = { id: string; name: string; center_lat: number; center_lon: number; radius_km: number; vehicle_count: number };
+/** Every row of a list the API hands out in pages, newest first, so totals don't stop at the first page. */
+const MAX_PAGES = 20;
+async function allRows<T>(path: string, size: number): Promise<T[]> {
+  const rows: T[] = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const got = await api<T[]>(`${path}?limit=${size}&offset=${page * size}`);
+    rows.push(...got);
+    if (got.length < size) break;
+  }
+  return rows;
+}
+
 export const useZones = () => useQuery({ queryKey: ["rec", "zones"], queryFn: () => api<ZoneRec[]>("/zones"), staleTime: STALE });
-export const useVehicles = () => useQuery({ queryKey: ["rec", "vehicles"], queryFn: () => api<VehicleRec[]>("/vehicles?limit=200"), staleTime: STALE });
+export const useVehicles = () => useQuery({ queryKey: ["rec", "vehicles"], queryFn: () => allRows<VehicleRec>("/vehicles", 200), staleTime: STALE });
 export const useDrivers = () => useQuery({ queryKey: ["rec", "drivers"], queryFn: () => api<DriverRec[]>("/drivers"), staleTime: STALE });
 export const useAssignments = () => useQuery({ queryKey: ["rec", "assignments"], queryFn: () => api<AssignmentRec[]>("/assignments?limit=200"), staleTime: STALE });
-export const useFuelLog = () => useQuery({ queryKey: ["rec", "fuel"], queryFn: () => api<FuelRec[]>("/fuel?limit=500"), staleTime: STALE });
-export const useMaintenance = () => useQuery({ queryKey: ["rec", "maintenance"], queryFn: () => api<MaintRec[]>("/maintenance?limit=500"), staleTime: STALE });
+export const useFuelLog = () => useQuery({ queryKey: ["rec", "fuel"], queryFn: () => allRows<FuelRec>("/fuel", 500), staleTime: STALE });
+export const useMaintenance = () => useQuery({ queryKey: ["rec", "maintenance"], queryFn: () => allRows<MaintRec>("/maintenance", 500), staleTime: STALE });
 export const useTrips = () =>
   useQuery({
     queryKey: ["rec", "trips"],
@@ -159,7 +171,7 @@ export const useTrips = () =>
     staleTime: STALE,
     refetchInterval: 60_000,
   });
-export const useExpenses = () => useQuery({ queryKey: ["rec", "expenses"], queryFn: () => api<ExpenseRec[]>("/expenses?limit=500"), staleTime: STALE });
+export const useExpenses = () => useQuery({ queryKey: ["rec", "expenses"], queryFn: () => allRows<ExpenseRec>("/expenses", 500), staleTime: STALE });
 
 /** A write to the API. On success every record list (and the fuel summary) reloads, since one change can
  * touch several: assigning a driver changes vehicles and drivers, a refuel moves the odometer. */
@@ -188,7 +200,13 @@ function stripId(body: unknown) {
 /** "" from a form field becomes null for the API. */
 export const orNull = (s: string) => (s.trim() === "" ? null : s.trim());
 export const numOrNull = (s: string) => (s.trim() === "" ? null : Number(s));
-export const todayIso = () => new Date().toISOString().slice(0, 10);
+/** Today's date where the user is (not in UTC, which is still yesterday after midnight in Harare). */
+export const todayIso = () => localDateTime().slice(0, 10);
+/** Choosing another vehicle on a form brings its current driver along; one filled in for the last vehicle doesn't stay. */
+export function driverAfterPick(vehicles: VehicleRec[], from: string, to: string, driver: string): string {
+  const of = (id: string) => vehicles.find((v) => v.id === id)?.assigned_driver_id ?? "";
+  return of(to) || (driver === of(from) ? "" : driver);
+}
 /** Value for <input type="datetime-local"> in the browser's own time zone. */
 export const localDateTime = (d = new Date()) => {
   const p = (n: number) => String(n).padStart(2, "0");

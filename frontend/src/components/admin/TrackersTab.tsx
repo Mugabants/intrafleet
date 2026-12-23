@@ -24,16 +24,17 @@ function AddTrackerSheet({ onClose }: { onClose: () => void }) {
     onClose,
   );
   const clean = imei.replace(/\s+/g, "");
+  const wrong = clean !== "" && !/^\d{15}$/.test(clean);
   return (
     <Sheet
       open
       title="Add tracker"
       sub="Registers it on the tracking server. It then shows as unassigned until you give it to a client."
       onClose={onClose}
-      onSubmit={() => add.mutate({ imei: clean, model: model.trim() || null })}
+      onSubmit={() => !wrong && add.mutate({ imei: clean, model: model.trim() || null })}
       submitLabel="Add tracker"
       busy={add.isPending}
-      error={add.error?.message ?? (clean && !/^\d{15}$/.test(clean) ? "The IMEI is 15 digits, as shown by the tracker's getver SMS reply." : null)}
+      error={wrong ? "The IMEI is 15 digits, as shown by the tracker's getver SMS reply." : add.error?.message}
     >
       <TextField label="IMEI" value={imei} onChange={setImei} required wide maxLength={20} hint="15 digits, on the tracker's label or in its getver SMS reply." />
       <TextField label="Model" value={model} onChange={setModel} wide maxLength={60} />
