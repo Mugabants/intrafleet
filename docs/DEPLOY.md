@@ -88,13 +88,41 @@ Then set each tracker's server to `gps.yourdomain`, port `5027` (Configurator or
 
 ## Backups
 
-Both databases live in the one Postgres. A daily dump (add with `crontab -e`):
+Both databases (the app's and Traccar's) live in the one Postgres. `deploy/backup.sh` dumps both, checks that the dumps are
+readable, and keeps the newest 14 backups in `/var/backups/intrafleet`, one folder per backup.
+
+**Install on the server** (daily at 00:30 UTC, 02:30 in Harare; run the `install` line again if the script changes):
 
 ```bash
-0 2 * * * cd /opt/intrafleet && mkdir -p backups && docker compose exec -T db pg_dump -U intrafleet -Fc intrafleet > backups/app-$(date +\%F).dump && docker compose exec -T db pg_dump -U intrafleet -Fc traccar > backups/traccar-$(date +\%F).dump && find backups -name '*.dump' -mtime +14 -delete
+sudo install -m 755 /opt/intrafleet/deploy/backup.sh /usr/local/bin/intrafleet-backup
+sudo install -d -o $USER -g $USER -m 700 /var/backups/intrafleet
+echo "30 0 * * * $USER /usr/local/bin/intrafleet-backup >> /var/backups/intrafleet/backup.log 2>&1" | sudo tee /etc/cron.d/intrafleet-backup
 ```
 
-Copy `backups/` off the server regularly (another machine or object storage). A backup only on the same server is lost with it.
+Run `intrafleet-backup` to make one straight away. Results are in `/var/backups/intrafleet/backup.log`.
+
+**Copy them to a Windows PC.** A backup only on the server is lost with it. `deploy/fetch-backups.ps1` copies new backups over
+SSH, checks each one and keeps the newest 60. It shows a warning if no backup from the last 3 days has arrived. Try it, then
+run the same command daily from Task Scheduler:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\fetch-backups.ps1 -Server ubuntu@SERVER -Key $HOME\.ssh\KEY -Folder C:\path\to\backups
+```
+
+The backups hold customer data, so keep that folder private. They don't include the server's `.env` (its passwords): keep a
+copy of that file in a password manager.
+
+**Restore.** This replaces the current data with the backup's. From `/opt/intrafleet` (`dc` is the alias from the setup steps):
+
+```bash
+B=/var/backups/intrafleet/2026-12-23_213902   # the backup to restore
+intrafleet-backup                             # keep a copy of the current data first
+dc stop backend traccar
+for db in intrafleet traccar; do dc exec -T db pg_restore -U intrafleet -d $db --clean --if-exists --exit-on-error < $B/$db.dump; done
+dc up -d
+```
+
+On a new server, finish the setup first so both databases exist. Use the old `.env`, or the app can't sign in to Traccar.
 
 ## Updating
 
