@@ -130,3 +130,12 @@ def test_role_change_and_removal_rules(env):
     assert c.post(f"{API}/drivers", json={"full_name": "x"}, headers=h["fm"]).status_code == 403  # now a viewer
     assert c.delete(f"{API}/team/members/{ids['fm']}", headers=h["admin"]).status_code == 204
     assert c.get(f"{API}/vehicles", headers=h["fm"]).status_code == 403  # access ends at once
+
+
+def test_pending_invite_says_when_the_person_already_has_an_account(env):
+    c, h, _, _ = env
+    _invite(c, h["admin"], email="BOSS@b.io", role="viewer")   # has an account (in another client)
+    _invite(c, h["admin"], email="brand-new@a.io", role="viewer")
+    invites = {i["email"].lower(): i for i in c.get(f"{API}/team", headers=h["admin"]).json()["invitations"]}
+    assert invites["boss@b.io"]["has_account"] is True
+    assert invites["brand-new@a.io"]["has_account"] is False

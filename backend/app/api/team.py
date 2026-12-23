@@ -49,12 +49,16 @@ def team(p: Principal = Depends(tenant(ADMIN)), db: Session = Depends(get_db)):
                                                   Invitation.accepted_at.is_(None), Invitation.revoked_at.is_(None))
                          .order_by(Invitation.created_at.desc())).all()
     now = _now()
+    # an existing account only joins when its owner opens the link and enters their password
+    emails = {i.email.lower() for i in invites}
+    with_account = set(db.scalars(select(func.lower(User.email)).where(func.lower(User.email).in_(emails)))) if emails else set()
     return {
         "members": [{"user_id": str(u.id), "email": u.email, "full_name": u.full_name, "role": m.role.value,
                      "is_you": u.id == p.user_id, "active": u.is_active, "joined_at": _aware(m.created_at).isoformat()}
                     for m, u in members],
         "invitations": [{"id": str(i.id), "email": i.email, "full_name": i.full_name, "role": i.role.value,
-                         "expires_at": _aware(i.expires_at).isoformat(), "expired": _aware(i.expires_at) < now}
+                         "expires_at": _aware(i.expires_at).isoformat(), "expired": _aware(i.expires_at) < now,
+                         "has_account": i.email.lower() in with_account}
                         for i in invites],
     }
 

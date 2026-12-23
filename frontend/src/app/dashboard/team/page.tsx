@@ -8,7 +8,7 @@ import { shortDate, useIsAdmin, useMe } from "@/lib/records";
 
 type Role = "company_admin" | "fleet_manager" | "viewer";
 type Member = { user_id: string; email: string; full_name: string; role: Role; is_you: boolean; active: boolean; joined_at: string };
-type Invite = { id: string; email: string; full_name: string | null; role: Role; expires_at: string; expired: boolean };
+type Invite = { id: string; email: string; full_name: string | null; role: Role; expires_at: string; expired: boolean; has_account: boolean };
 type Team = { members: Member[]; invitations: Invite[] };
 type Created = { id: string; email: string; role: Role; expires_at: string; token: string };
 
@@ -167,7 +167,12 @@ export default function TeamPage() {
           <Table head={["Email", "Name", "Role", "Expires", ""]} minWidth={680}>
             {invites.map((i) => (
               <tr key={i.id}>
-                <Td className="font-semibold text-ops-ink">{i.email}</Td>
+                <Td className="font-semibold text-ops-ink">
+                  {i.email}
+                  {i.has_account && (
+                    <span className="block text-[12px] font-normal text-ops-muted">Already has an account — joins when they open the link and sign in</span>
+                  )}
+                </Td>
                 <Td>{i.full_name ?? "—"}</Td>
                 <Td>{roleLabel(i.role)}</Td>
                 <Td>{i.expired ? <Pill tone="bad">Expired</Pill> : shortDate(i.expires_at)}</Td>
