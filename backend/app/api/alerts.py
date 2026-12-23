@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -16,7 +17,8 @@ router = APIRouter(tags=["alerts"])
 
 
 def _out(a: Alert, registration: str | None) -> dict:
-    iso = lambda t: t.isoformat() if t else None  # noqa: E731
+    # SQLite hands back times without a zone; they are UTC, and the browser must be told so
+    iso = lambda t: (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).isoformat() if t else None  # noqa: E731
     return {"id": str(a.id), "vehicle_id": str(a.vehicle_id) if a.vehicle_id else None, "registration": registration,
             "kind": a.kind, "severity": a.severity, "description": a.description, "status": a.status,
             "top_speed_kmh": a.top_speed_kmh, "limit_kmh": a.limit_kmh, "lat": a.lat, "lon": a.lon,

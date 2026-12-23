@@ -34,6 +34,60 @@ def _describe(v: Vehicle, org: Organization, top: float, limit: float, at: datet
     return f"{who} reached {top:.0f} km/h, over its {limit:.0f} km/h limit, at {local} near {place}."
 
 
+async def _check_vehicle(db: Session, client: TraccarClient, v: Vehicle, now: datetime, send) -> int:
+    """Check one vehicle; returns 1 if it raised a new alert."""
+    created = 0
+    watch = db.get(SpeedWatch, v.id) or SpeedWatch(vehicle_id=v.id, over_streak=0)
+    checked = _utc(watch.checked_until)
+    start = max(checked or now - FIRST_LOOK_BACK, now - MAX_LOOK_BACK)
+    if v.tracker_assigned_at is not None:
+        start = max(start, _utc(v.tracker_assigned_at))
+    try:
+        rows = await client.route([v.traccar_device_id], start, now)
+    except TraccarError as e:
+        log.warning("Speed check skipped for %s: %s", v.registration, e)
+        return 0
+    positions = [p for p in map(normalise_position, rows)
+                 if p and p.device_id == v.traccar_device_id and p.fix_time is not None
+                 and p.fix_time >= start and (checked is None or p.fix_time > checked)]
+    open_alert = db.get(Alert, watch.open_alert_id) if watch.open_alert_id else None
+    state = WatchState(over_streak=watch.over_streak or 0, open=open_alert is not None,
+                       last_ended_at=_utc(watch.last_ended_at), top_speed_kmh=(open_alert.top_speed_kmh or 0.0) if open_alert else 0.0)
+    state, events = evaluate(state, positions, float(v.speed_limit_kmh))
+    org = db.get(Organization, v.organization_id)
+    to_email: list[tuple[Alert, str, str]] = []
+    for e in events:
+        p = e.position
+        place = p.address or f"{p.lat:.5f}, {p.lon:.5f}"
+        if e.kind == "start":
+            open_alert = Alert(organization_id=v.organization_id, vehicle_id=v.id, kind="speeding", severity="warning",
+                               status="open", dedupe_key=f"speeding:{v.id}:{p.fix_time.isoformat()}",
+                               started_at=p.fix_time, top_speed_kmh=e.top_speed_kmh, limit_kmh=float(v.speed_limit_kmh),
+                               lat=p.lat, lon=p.lon,
+                               description=_describe(v, org, e.top_speed_kmh, v.speed_limit_kmh, p.fix_time, place))
+            db.add(open_alert); db.flush()
+            created = 1
+            subject = f"Speeding: {v.registration} at {e.top_speed_kmh:.0f} km/h"
+            body = (f"{open_alert.description}\n\nSee all alerts: {get_settings().app_url.rstrip('/')}/dashboard/alerts\n\n"
+                    "You get this email because you're on this vehicle's speed alert list in Intrafleet.")
+            to_email.append((open_alert, subject, body))
+        elif e.kind == "update" and open_alert is not None:
+            open_alert.top_speed_kmh = e.top_speed_kmh
+            open_alert.description = _describe(v, org, e.top_speed_kmh, v.speed_limit_kmh,
+                                               _utc(open_alert.started_at) or p.fix_time, place)
+        elif e.kind == "end":
+            open_alert = None
+    watch.over_streak, watch.last_ended_at = state.over_streak, state.last_ended_at
+    watch.open_alert_id = open_alert.id if state.open and open_alert is not None else None
+    watch.checked_until = max((p.fix_time for p in positions), default=checked or start)
+    db.add(watch)
+    db.commit()  # recorded before emailing: a crash mid-send never repeats the alert
+    for alert, subject, body in to_email:
+        alert.email_status = await send(list(v.alert_emails or []), subject, body)
+        db.commit()
+    return created
+
+
 async def check_once(db: Session, client: TraccarClient, now: datetime, send=send_email_async) -> int:
     """One pass over every watched vehicle; returns how many new alerts it raised."""
     created = 0
@@ -47,54 +101,11 @@ async def check_once(db: Session, client: TraccarClient, now: datetime, send=sen
     vehicles = db.scalars(select(Vehicle).where(Vehicle.deleted_at.is_(None), Vehicle.traccar_device_id.is_not(None),
                                                 Vehicle.speed_limit_kmh.is_not(None))).all()
     for v in vehicles:
-        watch = db.get(SpeedWatch, v.id) or SpeedWatch(vehicle_id=v.id, over_streak=0)
-        checked = _utc(watch.checked_until)
-        start = max(checked or now - FIRST_LOOK_BACK, now - MAX_LOOK_BACK)
-        if v.tracker_assigned_at is not None:
-            start = max(start, _utc(v.tracker_assigned_at))
         try:
-            rows = await client.route([v.traccar_device_id], start, now)
-        except TraccarError as e:
-            log.warning("Speed check skipped for %s: %s", v.registration, e)
-            continue
-        positions = [p for p in map(normalise_position, rows)
-                     if p and p.device_id == v.traccar_device_id and p.fix_time is not None
-                     and p.fix_time >= start and (checked is None or p.fix_time > checked)]
-        open_alert = db.get(Alert, watch.open_alert_id) if watch.open_alert_id else None
-        state = WatchState(over_streak=watch.over_streak or 0, open=open_alert is not None,
-                           last_ended_at=_utc(watch.last_ended_at), top_speed_kmh=(open_alert.top_speed_kmh or 0.0) if open_alert else 0.0)
-        state, events = evaluate(state, positions, float(v.speed_limit_kmh))
-        org = db.get(Organization, v.organization_id)
-        to_email: list[tuple[Alert, str, str]] = []
-        for e in events:
-            p = e.position
-            place = p.address or f"{p.lat:.5f}, {p.lon:.5f}"
-            if e.kind == "start":
-                open_alert = Alert(organization_id=v.organization_id, vehicle_id=v.id, kind="speeding", severity="warning",
-                                   status="open", dedupe_key=f"speeding:{v.id}:{p.fix_time.isoformat()}",
-                                   started_at=p.fix_time, top_speed_kmh=e.top_speed_kmh, limit_kmh=float(v.speed_limit_kmh),
-                                   lat=p.lat, lon=p.lon,
-                                   description=_describe(v, org, e.top_speed_kmh, v.speed_limit_kmh, p.fix_time, place))
-                db.add(open_alert); db.flush()
-                created += 1
-                subject = f"Speeding: {v.registration} at {e.top_speed_kmh:.0f} km/h"
-                body = (f"{open_alert.description}\n\nSee all alerts: {get_settings().app_url.rstrip('/')}/dashboard/alerts\n\n"
-                        "You get this email because you're on this vehicle's speed alert list in Intrafleet.")
-                to_email.append((open_alert, subject, body))
-            elif e.kind == "update" and open_alert is not None:
-                open_alert.top_speed_kmh = e.top_speed_kmh
-                open_alert.description = _describe(v, org, e.top_speed_kmh, v.speed_limit_kmh,
-                                                   _utc(open_alert.started_at) or p.fix_time, place)
-            elif e.kind == "end":
-                open_alert = None
-        watch.over_streak, watch.last_ended_at = state.over_streak, state.last_ended_at
-        watch.open_alert_id = open_alert.id if state.open and open_alert is not None else None
-        watch.checked_until = max((p.fix_time for p in positions), default=checked or start)
-        db.add(watch)
-        db.commit()  # recorded before emailing: a crash mid-send never repeats the alert
-        for alert, subject, body in to_email:
-            alert.email_status = await send(list(v.alert_emails or []), subject, body)
-            db.commit()
+            created += await _check_vehicle(db, client, v, now, send)
+        except Exception:  # one vehicle's bad data must not stop the checks for every vehicle after it
+            log.exception("Speed check failed for %s", v.registration)
+            db.rollback()
     return created
 
 

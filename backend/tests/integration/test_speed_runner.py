@@ -148,3 +148,19 @@ def test_backend_starts_speed_check(monkeypatch):
 def test_speed_check_off_when_disabled_or_demo(monkeypatch):
     assert not _lifespan_started(monkeypatch, alerts_enabled=False, demo_mode=False)
     assert not _lifespan_started(monkeypatch, alerts_enabled=True, demo_mode=True)
+
+
+def test_one_vehicle_error_does_not_stop_others(db):
+    org_id = db.scalars(select(Vehicle)).one().organization_id
+    db.add(Vehicle(organization_id=org_id, registration="ZZZ 999", traccar_device_id=8, speed_limit_kmh=80, alert_emails=[]))
+    db.commit()
+
+    class Flaky(FakeTraccar):
+        async def route(self, ids, start, end):
+            if ids == [DEV]:
+                raise ValueError("Traccar sent something that isn't JSON")
+            rows = [dict(raw(secs(60), 92), deviceId=8), dict(raw(secs(50), 95), deviceId=8)]
+            return rows
+
+    assert run(db, Flaky()) == 1
+    assert db.scalars(select(Alert)).one().description.startswith("ZZZ 999")

@@ -215,6 +215,12 @@ def set_speed_alert(vehicle_id: uuid.UUID, body: SpeedAlertIn, p: Principal = De
     """Speed limit and who gets the email, for one vehicle. Company admins only."""
     from app.api.routes import VehicleOut
     v = _owned(db, Vehicle, vehicle_id, p, "Vehicle")
+    if v.speed_limit_kmh is None and body.speed_limit_kmh is not None:
+        # alerts back on: start from now, never from driving that happened while they were off
+        from app.models import SpeedWatch
+        watch = db.get(SpeedWatch, v.id)
+        if watch is not None:
+            db.delete(watch)
     v.speed_limit_kmh = body.speed_limit_kmh
     v.alert_emails = list(dict.fromkeys(str(e).lower() for e in body.alert_emails))  # lower-case, no repeats
     audit(db, p, "vehicle_speed_alert", "vehicle", str(v.id),

@@ -94,3 +94,25 @@ def test_count_open(env):
     vid = _vehicle(c, h["admin"])
     _alert(S, vid, 5); _alert(S, vid, 6); _alert(S, vid, 7, status="acknowledged")
     assert c.get(f"{API}/alerts/count", headers=h["viewer"]).json() == {"open": 2}
+
+
+def test_alert_times_are_marked_utc(env):
+    c, h, S = env
+    _alert(S, _vehicle(c, h["admin"]), 5)
+    a = c.get(f"{API}/alerts", headers=h["viewer"]).json()[0]
+    assert a["started_at"].endswith("+00:00") and a["created_at"].endswith("+00:00")
+
+
+def test_turning_limit_back_on_starts_fresh(env):
+    import uuid
+    from datetime import datetime, timezone
+
+    from app.models import SpeedWatch
+    c, h, S = env
+    vid = _vehicle(c, h["admin"])
+    with S() as db:  # where the check got to before the limit was cleared
+        db.add(SpeedWatch(vehicle_id=uuid.UUID(vid), checked_until=datetime(2026, 1, 1, tzinfo=timezone.utc), over_streak=1))
+        db.commit()
+    assert _set(c, h["admin"], vid, limit=80).status_code == 200
+    with S() as db:  # no catching up on driving from while alerts were off
+        assert db.get(SpeedWatch, uuid.UUID(vid)) is None
