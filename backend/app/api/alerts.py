@@ -11,28 +11,29 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import Principal, audit, tenant
 from app.db import get_db
-from app.models import Alert, Vehicle
+from app.models import Alert, Vehicle, Zone
 
 router = APIRouter(tags=["alerts"])
 
 
-def _out(a: Alert, registration: str | None) -> dict:
+def _out(a: Alert, registration: str | None, zone_name: str | None = None) -> dict:
     # SQLite hands back times without a zone; they are UTC, and the browser must be told so
     iso = lambda t: (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).isoformat() if t else None  # noqa: E731
     return {"id": str(a.id), "vehicle_id": str(a.vehicle_id) if a.vehicle_id else None, "registration": registration,
             "kind": a.kind, "severity": a.severity, "description": a.description, "status": a.status,
             "top_speed_kmh": a.top_speed_kmh, "limit_kmh": a.limit_kmh, "lat": a.lat, "lon": a.lon,
-            "email_status": a.email_status, "started_at": iso(a.started_at), "created_at": iso(a.created_at)}
+            "email_status": a.email_status, "zone_name": zone_name, "started_at": iso(a.started_at), "created_at": iso(a.created_at)}
 
 
 @router.get("/alerts")
 def list_alerts(status: Literal["open", "all"] = "open", limit: int = Query(50, ge=1, le=200),
                 p: Principal = Depends(tenant()), db: Session = Depends(get_db)):
-    q = (select(Alert, Vehicle.registration).outerjoin(Vehicle, Vehicle.id == Alert.vehicle_id)
+    q = (select(Alert, Vehicle.registration, Zone.name).outerjoin(Vehicle, Vehicle.id == Alert.vehicle_id)
+         .outerjoin(Zone, Zone.id == Alert.zone_id)
          .where(Alert.organization_id == p.org_id).order_by(Alert.created_at.desc()).limit(limit))
     if status == "open":
         q = q.where(Alert.status == "open")
-    return [_out(a, reg) for a, reg in db.execute(q).all()]
+    return [_out(a, reg, zone) for a, reg, zone in db.execute(q).all()]
 
 
 @router.get("/alerts/count")

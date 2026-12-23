@@ -58,3 +58,20 @@ def test_zones_stay_inside_their_client(env):
     assert c.delete(f"{API}/zones/{zid}", headers=h["other"]).status_code == 404
     # another client's zone can't be put on this client's vehicle
     assert c.put(f"{API}/vehicles/{vid}/zones", json={"zone_ids": [other_zone]}, headers=h["admin"]).status_code == 404
+
+
+def test_zone_alert_lists_its_zone_name(env):
+    import uuid
+    from datetime import datetime, timezone
+
+    from app.models import Alert, Vehicle
+    c, h, S = env
+    zid, vid = _zone(c, h["admin"]), _vehicle(c, h["admin"])
+    with S() as db:
+        v = db.get(Vehicle, uuid.UUID(vid))
+        db.add(Alert(organization_id=v.organization_id, vehicle_id=v.id, zone_id=uuid.UUID(zid), kind="zone_exit",
+                     severity="warning", status="open", description="AAA 111 left Harare", dedupe_key="z1",
+                     started_at=datetime.now(timezone.utc), lat=-18.3, lon=31.05))
+        db.commit()
+    a = c.get(f"{API}/alerts", headers=h["viewer"]).json()[0]
+    assert (a["kind"], a["zone_name"]) == ("zone_exit", "Harare")

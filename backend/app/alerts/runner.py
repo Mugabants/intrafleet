@@ -1,4 +1,4 @@
-"""The background speed check. Every POLL_SECONDS it reads each watched vehicle's new positions from Traccar,
+"""The background speed and zone check. Every POLL_SECONDS it reads each watched vehicle's new positions from Traccar,
 runs them through the speeding rule, and records alerts and sends emails. Where it got to is kept in
 speed_watch, so a restart never repeats an alert or an email."""
 from __future__ import annotations
@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 from app.alerts.mailer import send_email_async
 from app.alerts.speeding import WatchState, evaluate
 from app.core.config import get_settings
-from app.models import Alert, Organization, SpeedWatch, Vehicle
+from app.alerts.zone_runner import check_vehicle_zones
+from app.models import Alert, Organization, SpeedWatch, Vehicle, VehicleZone
 from app.traccar.client import TraccarClient, TraccarError
 from app.traccar.normalise import normalise_position
 
@@ -105,6 +106,16 @@ async def check_once(db: Session, client: TraccarClient, now: datetime, send=sen
             created += await _check_vehicle(db, client, v, now, send)
         except Exception:  # one vehicle's bad data must not stop the checks for every vehicle after it
             log.exception("Speed check failed for %s", v.registration)
+            db.rollback()
+
+    zoned = db.scalars(select(Vehicle).where(Vehicle.deleted_at.is_(None), Vehicle.traccar_device_id.is_not(None),
+                                             Vehicle.id.in_(select(VehicleZone.vehicle_id)))).all()
+    for v in zoned:
+        try:
+            created += await check_vehicle_zones(db, client, v, now, send, first_look_back=FIRST_LOOK_BACK,
+                                                 max_look_back=MAX_LOOK_BACK, utc=_utc)
+        except Exception:  # same rule: one vehicle's bad data must not stop the others
+            log.exception("Zone check failed for %s", v.registration)
             db.rollback()
     return created
 
