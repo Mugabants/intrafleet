@@ -11,9 +11,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import Principal, audit, platform_admin
+from app.api.records import REGISTRATION_TAKEN, add_vehicle
 from app.api.team import INVITE_DAYS
 from app.core.security import create_access_token, new_refresh_token
-from app.core.text import slugify
+from app.core.text import Registration, required_text, slugify
 from app.db import get_db
 from app.models import Invitation, Membership, Organization, PlatformInvitation, RefreshToken, Role, User, Vehicle
 from app.traccar.client import TraccarClient, TraccarError
@@ -61,7 +62,7 @@ def clients(p: Principal = Depends(platform_admin), db: Session = Depends(get_db
 
 
 class ClientIn(BaseModel):
-    name: str = Field(min_length=1, max_length=160)
+    name: required_text(160)
     admin_email: EmailStr
     admin_name: str | None = Field(default=None, max_length=160)
 
@@ -167,7 +168,7 @@ async def add_tracker(body: TrackerIn, response: Response, p: Principal = Depend
 class AssignIn(BaseModel):
     organization_id: uuid.UUID
     vehicle_id: uuid.UUID | None = None  # put it on a vehicle the client already has...
-    registration: str | None = Field(default=None, min_length=1, max_length=32)  # ...or create one
+    registration: Registration | None = None  # ...or create one
     name: str | None = Field(default=None, max_length=120)
     # the vehicle the admin saw the tracker on (null = unassigned); a mismatch means their list is out of date
     from_vehicle_id: uuid.UUID | None = None
@@ -209,11 +210,12 @@ async def assign_tracker(device_id: int, body: AssignIn, p: Principal = Depends(
         if target.traccar_device_id is not None:
             raise HTTPException(409, "This vehicle already has a tracker. Unassign it first.")
     else:
-        reg = body.registration.strip()
-        if db.scalar(select(Vehicle.id).where(Vehicle.organization_id == org.id, Vehicle.registration == reg)):
+        try:
+            target, _ = add_vehicle(db, org.id, {"registration": body.registration, "name": (body.name or "").strip() or None})
+        except HTTPException as e:
+            if e.detail != REGISTRATION_TAKEN:
+                raise
             raise HTTPException(409, "This client already has a vehicle with that registration. Pick it instead.")
-        target = Vehicle(organization_id=org.id, registration=reg, name=(body.name or "").strip() or None)
-        db.add(target)
     if "from_vehicle_id" in body.model_fields_set:
         holder = db.scalar(select(Vehicle.id).where(Vehicle.traccar_device_id == device_id, Vehicle.deleted_at.is_(None)))
         if holder != body.from_vehicle_id:

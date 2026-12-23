@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import Principal, audit, tenant
 from app.api.records import EDITOR, _bump_odometer, _iso, _now, _owned, _require, to_utc
+from app.core.text import OdometerKm, required_text
 from app.db import get_db
 from app.models import Driver, Trip, Vehicle
 
@@ -27,19 +28,19 @@ class TripIn(BaseModel):
     vehicle_id: uuid.UUID
     driver_id: uuid.UUID | None = None
     reference: str | None = Field(default=None, max_length=60)
-    origin: str = Field(min_length=1, max_length=160)
-    destination: str = Field(min_length=1, max_length=160)
+    origin: required_text(160)
+    destination: required_text(160)
     status: TripStatus = "scheduled"
     planned_departure: datetime
     planned_arrival: datetime
     actual_departure: datetime | None = None
     actual_arrival: datetime | None = None
     planned_distance_km: float | None = Field(default=None, ge=0, le=100_000)
-    start_odometer_km: float | None = Field(default=None, ge=0)
-    end_odometer_km: float | None = Field(default=None, ge=0)
+    start_odometer_km: OdometerKm | None = None
+    end_odometer_km: OdometerKm | None = None
     stops: int = Field(default=0, ge=0, le=10_000)
-    delivered: int | None = Field(default=None, ge=0)
-    failed: int | None = Field(default=None, ge=0)
+    delivered: int | None = Field(default=None, ge=0, le=10_000)
+    failed: int | None = Field(default=None, ge=0, le=10_000)
     notes: str | None = Field(default=None, max_length=4000)
 
     _utc = field_validator(*_TIMES)(classmethod(lambda cls, v: to_utc(v)))
@@ -49,19 +50,19 @@ class TripPatch(BaseModel):
     vehicle_id: uuid.UUID | None = None
     driver_id: uuid.UUID | None = None
     reference: str | None = Field(default=None, max_length=60)
-    origin: str | None = Field(default=None, min_length=1, max_length=160)
-    destination: str | None = Field(default=None, min_length=1, max_length=160)
+    origin: required_text(160) | None = None
+    destination: required_text(160) | None = None
     status: TripStatus | None = None
     planned_departure: datetime | None = None
     planned_arrival: datetime | None = None
     actual_departure: datetime | None = None
     actual_arrival: datetime | None = None
     planned_distance_km: float | None = Field(default=None, ge=0, le=100_000)
-    start_odometer_km: float | None = Field(default=None, ge=0)
-    end_odometer_km: float | None = Field(default=None, ge=0)
+    start_odometer_km: OdometerKm | None = None
+    end_odometer_km: OdometerKm | None = None
     stops: int | None = Field(default=None, ge=0, le=10_000)
-    delivered: int | None = Field(default=None, ge=0)
-    failed: int | None = Field(default=None, ge=0)
+    delivered: int | None = Field(default=None, ge=0, le=10_000)
+    failed: int | None = Field(default=None, ge=0, le=10_000)
     notes: str | None = Field(default=None, max_length=4000)
 
     _utc = field_validator(*_TIMES)(classmethod(lambda cls, v: to_utc(v)))
@@ -69,16 +70,16 @@ class TripPatch(BaseModel):
 
 class StartIn(BaseModel):
     at: datetime | None = None
-    odometer_km: float | None = Field(default=None, ge=0)
+    odometer_km: OdometerKm | None = None
 
     _utc = field_validator("at")(classmethod(lambda cls, v: to_utc(v)))
 
 
 class FinishIn(BaseModel):
     at: datetime | None = None
-    odometer_km: float | None = Field(default=None, ge=0)
-    delivered: int | None = Field(default=None, ge=0)
-    failed: int | None = Field(default=None, ge=0)
+    odometer_km: OdometerKm | None = None
+    delivered: int | None = Field(default=None, ge=0, le=10_000)
+    failed: int | None = Field(default=None, ge=0, le=10_000)
 
     _utc = field_validator("at")(classmethod(lambda cls, v: to_utc(v)))
 
@@ -119,10 +120,13 @@ def _u(dt: datetime | None) -> datetime | None:
 def _settle(db: Session, t: Trip) -> None:
     """Fill in what a status implies and reject combinations that can't be true."""
     now = _now()
-    if t.status in ("in_progress", "completed") and t.actual_departure is None:
-        t.actual_departure = now if t.status == "in_progress" else t.planned_departure
     if t.status == "completed" and t.actual_arrival is None:
         t.actual_arrival = now
+    if t.status == "in_progress" and t.actual_departure is None:
+        t.actual_departure = now
+    if t.status == "completed" and t.actual_departure is None:
+        # nobody recorded leaving: take the planned time, unless the trip ran early and was already over by then
+        t.actual_departure = min(_u(t.planned_departure), _u(t.actual_arrival))
     if t.status == "scheduled":
         t.actual_departure = t.actual_arrival = None
     if t.status == "in_progress":
@@ -195,7 +199,9 @@ def update_trip(trip_id: uuid.UUID, body: TripPatch, p: Principal = Depends(tena
     t = _owned(db, Trip, trip_id, p, "Trip")
     changes = body.model_dump(exclude_unset=True)
     _require(changes, "vehicle_id", "origin", "destination", "status", "planned_departure", "planned_arrival", "stops")
-    _check_refs(db, p, changes.get("vehicle_id"), changes.get("driver_id"))
+    # forms send every field: a vehicle or driver removed since stays on the trip, but can't be newly put on one
+    _check_refs(db, p, *(changes[k] if k in changes and changes[k] != getattr(t, k) else None
+                         for k in ("vehicle_id", "driver_id")))
     for k, val in changes.items():
         setattr(t, k, val)
     _settle(db, t)

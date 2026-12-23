@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import Principal, audit, tenant
 from app.api.records import _owned
+from app.core.text import required_text
 from app.db import get_db
 from app.models import Role, Vehicle, VehicleZone, Zone, ZoneWatch
 
@@ -18,14 +19,14 @@ router = APIRouter()
 
 
 class ZoneIn(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
+    name: required_text(80)
     center_lat: float = Field(ge=-90, le=90)
     center_lon: float = Field(ge=-180, le=180)
     radius_km: float = Field(gt=0, le=500)
 
 
 class ZonePatch(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=80)
+    name: required_text(80) | None = None
     center_lat: float | None = Field(default=None, ge=-90, le=90)
     center_lon: float | None = Field(default=None, ge=-180, le=180)
     radius_km: float | None = Field(default=None, gt=0, le=500)
@@ -36,7 +37,8 @@ class VehicleZonesIn(BaseModel):
 
 
 def _out(db: Session, z: Zone) -> dict:
-    count = db.scalar(select(func.count()).select_from(VehicleZone).where(VehicleZone.zone_id == z.id))
+    count = db.scalar(select(func.count()).select_from(VehicleZone).join(Vehicle, Vehicle.id == VehicleZone.vehicle_id)
+                      .where(VehicleZone.zone_id == z.id, Vehicle.deleted_at.is_(None)))
     return {"id": str(z.id), "name": z.name, "center_lat": z.center_lat, "center_lon": z.center_lon,
             "radius_km": z.radius_km, "vehicle_count": count}
 
@@ -51,7 +53,6 @@ def list_zones(p: Principal = Depends(tenant()), db: Session = Depends(get_db)):
 @router.post("/zones", status_code=201, tags=["zones"])
 def create_zone(body: ZoneIn, p: Principal = Depends(tenant(Role.company_admin)), db: Session = Depends(get_db)):
     z = Zone(organization_id=p.org_id, **body.model_dump())
-    z.name = z.name.strip()
     db.add(z)
     db.flush()
     audit(db, p, "zone_create", "zone", str(z.id), body.model_dump())
@@ -65,7 +66,7 @@ def edit_zone(zone_id: uuid.UUID, body: ZonePatch, p: Principal = Depends(tenant
     z = _owned(db, Zone, zone_id, p, "Zone")
     changes = body.model_dump(exclude_unset=True, exclude_none=True)
     for k, v in changes.items():
-        setattr(z, k, v.strip() if isinstance(v, str) else v)
+        setattr(z, k, v)
     if changes.keys() - {"name"}:
         # the circle moved: inside/outside must be worked out afresh, from now
         db.execute(delete(ZoneWatch).where(ZoneWatch.zone_id == z.id))
