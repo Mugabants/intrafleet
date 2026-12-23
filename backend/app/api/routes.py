@@ -166,6 +166,26 @@ class VehicleOut(VehicleIn):
     model_config = {"from_attributes": True}
 
 
+class PasswordChangeIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=10, max_length=256)
+
+
+@router.post("/auth/change-password", status_code=204, tags=["auth"])
+def change_password(body: PasswordChangeIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Choose a new password. Required before anything else for accounts given a temporary password."""
+    user = db.get(User, p.user_id)
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is wrong")
+    if body.new_password == body.current_password:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choose a password different from the current one")
+    user.password_hash = hash_password(body.new_password)
+    user.must_change_password = False
+    audit(db, p, "password_change", "user", str(user.id))
+    db.commit()
+    return Response(status_code=204)
+
+
 @router.get("/auth/me", tags=["auth"])
 def me(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     """Who is signed in, and for which organization (for the app's sidebar)."""
@@ -179,6 +199,7 @@ def me(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
         "currency": org.currency if org else None,
         "is_demo": bool(org and org.is_demo),
         "is_platform_admin": p.role == Role.super_admin,
+        "must_change_password": bool(user and user.must_change_password),
         "viewing_client": {"id": str(org.id), "name": org.name} if org and p.as_admin else None,
     }
 

@@ -15,6 +15,7 @@ from app.models import Base, User
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import make_admin  # noqa: E402
+import create_admin  # noqa: E402,F401
 
 
 def test_upgrade_adds_tracker_assigned_at_once(tmp_path):
@@ -64,3 +65,26 @@ def test_make_admin_invites_unknown_email(tmp_path, capsys, monkeypatch):
         inv = db.query(PlatformInvitation).one()
         assert inv.email == "new@x.io" and inv.token_hash == hash_refresh(token) and inv.accepted_at is None
 
+
+
+def test_upgrade_adds_must_change_password(tmp_path):
+    eng = create_engine(f"sqlite:///{tmp_path / 'old_users.db'}")
+    with eng.begin() as c:  # a users table from before this change, with one user
+        c.exec_driver_sql("CREATE TABLE users (id CHAR(32) PRIMARY KEY, email VARCHAR(254))")
+        c.exec_driver_sql("INSERT INTO users VALUES ('a', 'old@x.io')")
+    assert "users.must_change_password" in upgrade(eng)
+    with eng.connect() as c:  # existing people aren't forced to change anything
+        assert c.exec_driver_sql("SELECT must_change_password FROM users").scalar() in (0, False)
+
+
+def test_create_admin_with_temporary_password(tmp_path, capsys):
+    import create_admin
+    from app.core.security import verify_password
+    eng = create_engine(f"sqlite:///{tmp_path / 'ca.db'}")
+    assert create_admin.main(["New.Admin@x.io", "New Admin"], engine=eng) == 0
+    temp = capsys.readouterr().out.split("Temporary password:")[1].split()[0]
+    with sessionmaker(bind=eng)() as db:
+        u = db.query(User).one()
+        assert (u.email, u.is_super_admin, u.must_change_password) == ("new.admin@x.io", True, True)
+        assert len(temp) >= 12 and verify_password(temp, u.password_hash)
+    assert create_admin.main(["new.admin@x.io", "Again"], engine=eng) == 1  # never overwrites someone's account

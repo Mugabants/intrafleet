@@ -6,7 +6,7 @@ import enum
 import uuid
 from datetime import date, datetime, timezone
 
-from sqlalchemy import (JSON, Boolean, Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text,
+from sqlalchemy import (JSON, Boolean, false, Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text,
                         UniqueConstraint)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -78,6 +78,8 @@ class User(UUIDPk, Stamped, Base):
     full_name: Mapped[str] = mapped_column(String(160))
     is_super_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # set when an account gets a temporary password; the app is blocked until they choose their own
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     mfa_secret: Mapped[str | None] = mapped_column(String(64), nullable=True)  # MFA architecture hook, unused yet
 
 

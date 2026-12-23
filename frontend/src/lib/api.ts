@@ -87,6 +87,8 @@ async function send(path: string, init: RequestInit) {
   });
 }
 
+export const PASSWORD_CHANGE_REQUIRED = "Password change required";
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res = await send(path, init);
   // Access tokens expire after a few minutes: renew from the cookie once and retry.
@@ -102,6 +104,11 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       /* no JSON body */
     }
     if (res.status === 401) throw new ApiError(detail || "Please sign in again", 401);
+    // signed in with a temporary password: nothing works until they choose their own
+    if (res.status === 403 && detail === PASSWORD_CHANGE_REQUIRED && typeof window !== "undefined"
+        && window.location.pathname !== "/change-password") {
+      window.location.assign("/change-password");
+    }
     throw new ApiError(detail || `Request failed (${res.status})`, res.status);
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
@@ -131,6 +138,7 @@ export async function viewAs(orgId: string | null) {
 /** Where to go after signing in. */
 export async function homePath(): Promise<string> {
   const me = await api<Me>("/auth/me");
+  if (me.must_change_password) return "/change-password";
   return me.is_platform_admin && !me.viewing_client ? "/admin" : "/dashboard";
 }
 
@@ -153,4 +161,12 @@ export type Me = {
   is_demo: boolean;
   is_platform_admin: boolean;
   viewing_client: { id: string; name: string } | null;
+  must_change_password: boolean;
 };
+
+export async function changePassword(currentPassword: string, newPassword: string) {
+  await api<void>("/auth/change-password", {
+    method: "POST",
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
+}

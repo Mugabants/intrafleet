@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { LogoMark } from "@/components/Logo";
 import AppShell from "@/components/ops/AppShell";
-import { ApiError, hasToken, restoreSession } from "@/lib/api";
+import { ApiError, hasToken, restoreSession, PASSWORD_CHANGE_REQUIRED } from "@/lib/api";
 import { useLiveFleet } from "@/lib/ops/useOps";
 
 function Gate({ children }: { children: ReactNode }) {
@@ -12,7 +12,8 @@ function Gate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (live.error instanceof ApiError && live.error.status === 401) router.replace("/login");
     // an Intrafleet admin who hasn't picked a client: the client pages aren't theirs to load
-    if (live.error instanceof ApiError && live.error.status === 403) router.replace("/admin");
+    if (live.error instanceof ApiError && live.error.status === 403
+        && live.error.message !== PASSWORD_CHANGE_REQUIRED) router.replace("/admin");
   }, [live.error, router]);
   if (live.isLoading) {
     return (

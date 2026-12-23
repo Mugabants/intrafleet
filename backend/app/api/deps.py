@@ -7,7 +7,7 @@ import uuid
 from dataclasses import dataclass
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -29,7 +29,12 @@ class Principal:
     as_admin: bool = False  # an Intrafleet admin viewing the app as the client org_id
 
 
-def get_principal(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+# A user with a temporary password can only see who they are and choose a new password.
+PASSWORD_CHANGE_REQUIRED = "Password change required"
+PASSWORD_CHANGE_PATHS = ("/auth/me", "/auth/change-password")
+
+
+def get_principal(request: Request, creds: HTTPAuthorizationCredentials | None = Depends(bearer),
                   db: Session = Depends(get_db)) -> Principal:
     if creds is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
@@ -40,6 +45,8 @@ def get_principal(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     user = db.get(User, uuid.UUID(claims["sub"]))
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Inactive user")
+    if user.must_change_password and not request.url.path.endswith(PASSWORD_CHANGE_PATHS):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, PASSWORD_CHANGE_REQUIRED)
     org_id = uuid.UUID(claims["org"]) if claims.get("org") else None
     if user.is_super_admin:
         if org_id is None:

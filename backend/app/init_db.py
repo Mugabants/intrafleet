@@ -12,7 +12,8 @@ from app.db import engine
 from app.models import Base
 
 # (table, column, SQL type) added after the table first shipped
-COLUMNS = [("vehicles", "tracker_assigned_at", "TIMESTAMPTZ")]
+COLUMNS = [("vehicles", "tracker_assigned_at", "TIMESTAMPTZ"),
+           ("users", "must_change_password", "BOOLEAN NOT NULL DEFAULT FALSE")]
 
 
 def column_sql(kind: str, dialect: Dialect) -> str:
