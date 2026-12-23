@@ -1,4 +1,5 @@
 "use client";
+import { type AlertRow } from "@/lib/alerts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -6,21 +7,7 @@ import { ErrorNote, RowButton } from "@/components/records/form";
 import { Empty, PageHeader, Panel, Pill, Segmented, Table, Td, type Tone } from "@/components/ops/ui";
 import { api } from "@/lib/api";
 
-export type AlertRow = {
-  id: string;
-  vehicle_id: string | null;
-  registration: string | null;
-  kind: string;
-  description: string;
-  status: "open" | "acknowledged" | "resolved";
-  top_speed_kmh: number | null;
-  limit_kmh: number | null;
-  lat: number | null;
-  lon: number | null;
-  email_status: "sent" | "not_configured" | "no_recipients" | "failed" | null;
-  started_at: string | null;
-  created_at: string;
-};
+
 
 const EMAIL: Record<string, { text: string; tone: Tone }> = {
   sent: { text: "Emailed", tone: "good" },
@@ -52,8 +39,8 @@ export default function AlertsPage() {
     <div className="space-y-5">
       <PageHeader
         eyebrow="Alerts"
-        title="Speed alerts"
-        sub={<>Raised when a vehicle stays over its speed limit. Set limits and who gets emailed under <Link className="text-ops-blue hover:underline" href="/dashboard/records">Records → Vehicles</Link>.</>}
+        title="Speed and zone alerts"
+        sub={<>Raised when a vehicle stays over its speed limit, or leaves or comes back into one of its zones. Set limits, zones and who gets emailed under <Link className="text-ops-blue hover:underline" href="/dashboard/records">Records → Vehicles</Link>.</>}
         actions={<Segmented label="Which alerts" value={view} options={VIEWS} onChange={setView} />}
       />
       <Panel flush title={view === "Open" ? `${rows.length} open alert${rows.length === 1 ? "" : "s"}` : `Latest ${rows.length} alerts`}>
@@ -61,9 +48,9 @@ export default function AlertsPage() {
         {alerts.isLoading ? (
           <Empty>Loading alerts…</Empty>
         ) : rows.length === 0 ? (
-          <Empty>{view === "Open" ? "No open alerts. Nothing has gone over its limit since you last looked." : "No alerts yet."}</Empty>
+          <Empty>{view === "Open" ? "No open alerts. Nothing has gone over its limit or left its zone since you last looked." : "No alerts yet."}</Empty>
         ) : (
-          <Table head={["When", "Vehicle", "Speed", "Where", "Email", ""]} minWidth={860}>
+          <Table head={["When", "Vehicle", "What happened", "Where", "Email", ""]} minWidth={860}>
             {rows.map((a) => {
               const at = new Date(a.started_at ?? a.created_at);
               const email = a.email_status ? EMAIL[a.email_status] : null;
@@ -75,8 +62,14 @@ export default function AlertsPage() {
                   </Td>
                   <Td className="font-semibold">{a.registration ?? "—"}</Td>
                   <Td>
-                    {a.top_speed_kmh != null ? <Pill tone="bad">{Math.round(a.top_speed_kmh)} km/h</Pill> : "—"}
-                    {a.limit_kmh != null && <span className="block text-[12px] text-ops-muted">Limit {Math.round(a.limit_kmh)} km/h</span>}
+                    {a.kind === "zone_exit" ? (
+                      <Pill tone="bad">Left {a.zone_name ?? "zone"}</Pill>
+                    ) : a.kind === "zone_enter" ? (
+                      <Pill tone="good">Back in {a.zone_name ?? "zone"}</Pill>
+                    ) : a.top_speed_kmh != null ? (
+                      <Pill tone="bad">{Math.round(a.top_speed_kmh)} km/h</Pill>
+                    ) : "—"}
+                    {a.kind === "speeding" && a.limit_kmh != null && <span className="block text-[12px] text-ops-muted">Limit {Math.round(a.limit_kmh)} km/h</span>}
                   </Td>
                   <Td wrap>
                     {a.lat != null && a.lon != null ? (

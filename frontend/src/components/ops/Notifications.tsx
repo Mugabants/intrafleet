@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { AlertRow } from "@/app/dashboard/alerts/page";
+import { alertHeadline, type AlertRow } from "@/lib/alerts";
 import { api } from "@/lib/api";
 import { ago } from "@/lib/format";
 import { IconAlert, IconBell, IconClose } from "./icons";
@@ -83,8 +83,8 @@ export function NotificationBell({ urgent }: { urgent: number }) {
                   <span className="mt-0.5 text-ops-coral"><IconAlert size={16} /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[13px] font-semibold text-ops-ink">
-                      {a.registration ?? "Vehicle"} · {a.top_speed_kmh != null ? `${Math.round(a.top_speed_kmh)} km/h` : "Speeding"}
-                      {a.limit_kmh != null && <span className="font-normal text-ops-muted"> (limit {Math.round(a.limit_kmh)})</span>}
+                      {a.registration ?? "Vehicle"} · {alertHeadline(a)}
+                      {a.kind === "speeding" && a.limit_kmh != null && <span className="font-normal text-ops-muted"> (limit {Math.round(a.limit_kmh)})</span>}
                     </span>
                     <span className="block text-[12px] text-ops-muted">{ago(a.started_at ?? a.created_at)}</span>
                   </span>
@@ -140,9 +140,9 @@ export function AlertToasts() {
           <span className="mt-0.5 text-ops-coral"><IconAlert size={18} /></span>
           <span className="min-w-0 flex-1">
             <span className="block text-[13.5px] font-semibold text-ops-ink">
-              Speeding: {a.registration ?? "vehicle"}{a.top_speed_kmh != null ? ` at ${Math.round(a.top_speed_kmh)} km/h` : ""}
+              {a.registration ?? "Vehicle"}: {alertHeadline(a)}
             </span>
-            <span className="block text-[12.5px] text-ops-muted">{a.limit_kmh != null ? `Limit ${Math.round(a.limit_kmh)} km/h · ` : ""}just now</span>
+            <span className="block text-[12.5px] text-ops-muted">{a.kind === "speeding" && a.limit_kmh != null ? `Limit ${Math.round(a.limit_kmh)} km/h · ` : ""}just now</span>
             <Link href="/dashboard/alerts" className="mt-1 inline-block text-[12.5px] font-semibold text-ops-blue hover:underline">View alerts</Link>
           </span>
           <button type="button" aria-label="Dismiss" onClick={() => setToasts((t) => t.filter((x) => x.id !== a.id))} className="self-start text-ops-muted hover:text-ops-ink">

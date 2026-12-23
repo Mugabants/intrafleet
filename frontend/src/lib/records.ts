@@ -18,6 +18,7 @@ export type VehicleRec = {
   traccar_device_id: number | null;
   speed_limit_kmh: number | null;
   alert_emails: string[];
+  zone_ids: string[];
   odometer_km: number | null;
   group_name: string | null;
   insurance_expiry: string | null;
@@ -141,6 +142,8 @@ export const useIsAdmin = () => {
 };
 export const useOrgCurrency = () => useMe().data?.currency ?? "USD";
 
+export type ZoneRec = { id: string; name: string; center_lat: number; center_lon: number; radius_km: number; vehicle_count: number };
+export const useZones = () => useQuery({ queryKey: ["rec", "zones"], queryFn: () => api<ZoneRec[]>("/zones"), staleTime: STALE });
 export const useVehicles = () => useQuery({ queryKey: ["rec", "vehicles"], queryFn: () => api<VehicleRec[]>("/vehicles?limit=200"), staleTime: STALE });
 export const useDrivers = () => useQuery({ queryKey: ["rec", "drivers"], queryFn: () => api<DriverRec[]>("/drivers"), staleTime: STALE });
 export const useAssignments = () => useQuery({ queryKey: ["rec", "assignments"], queryFn: () => api<AssignmentRec[]>("/assignments?limit=200"), staleTime: STALE });

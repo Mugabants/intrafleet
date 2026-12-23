@@ -7,11 +7,13 @@ import FuelTab from "@/components/records/FuelTab";
 import MaintenanceTab from "@/components/records/MaintenanceTab";
 import TripsTab from "@/components/records/TripsTab";
 import VehiclesTab from "@/components/records/VehiclesTab";
+import ZonesTab from "@/components/records/ZonesTab";
 import { PageHeader, Pill } from "@/components/ops/ui";
 import { useCanEdit, useMe } from "@/lib/records";
 
 const TABS = [
   { id: "vehicles", label: "Vehicles", body: VehiclesTab },
+  { id: "zones", label: "Zones", body: ZonesTab },
   { id: "drivers", label: "Drivers", body: DriversTab },
   { id: "trips", label: "Trips", body: TripsTab },
   { id: "fuel", label: "Fuel", body: FuelTab },

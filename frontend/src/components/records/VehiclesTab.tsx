@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Button, Empty, Panel, Pill, Table, Td, type Tone } from "@/components/ops/ui";
 import {
-  daysUntil, label, numOrNull, orNull, shortDate, useAssignments, useCanEdit, useDrivers, useIsAdmin, useSave, useVehicles,
+  daysUntil, label, numOrNull, orNull, shortDate, useAssignments, useCanEdit, useDrivers, useIsAdmin, useSave, useVehicles, useZones,
   type VehicleRec,
 } from "@/lib/records";
 import { DeleteButton, ErrorNote, RowButton, SelectField, Sheet, TextField } from "./form";
@@ -115,46 +115,75 @@ function VehicleSheet({ editing, onClose }: { editing: VehicleRec | "new"; onClo
   );
 }
 
-/** Speed limit and who gets the email, for one vehicle. Company admins only. */
-function SpeedAlertSheet({ v, onClose }: { v: VehicleRec; onClose: () => void }) {
+/** Speed limit, zones to stay inside, and who gets the emails, for one vehicle. Company admins only. */
+function AlertSheet({ v, onClose }: { v: VehicleRec; onClose: () => void }) {
+  const zones = useZones();
   const [limit, setLimit] = useState(v.speed_limit_kmh?.toString() ?? "");
   const [emails, setEmails] = useState((v.alert_emails ?? []).join(", "));
+  const [picked, setPicked] = useState<string[]>(v.zone_ids ?? []);
   const [problem, setProblem] = useState<string | null>(null);
-  const save = useSave<{ speed_limit_kmh: number | null; alert_emails: string[] }>("PUT", () => `/vehicles/${v.id}/speed-alert`);
+  const saveSpeed = useSave<{ speed_limit_kmh: number | null; alert_emails: string[] }>("PUT", () => `/vehicles/${v.id}/speed-alert`);
+  const saveZones = useSave<{ zone_ids: string[] }>("PUT", () => `/vehicles/${v.id}/zones`);
   const submit = () => {
     const list = emails.split(/[\s,;]+/).map((e) => e.trim()).filter(Boolean);
     const kmh = numOrNull(limit);
-    if (kmh != null && (kmh < 10 || kmh > 250)) return setProblem("Set a limit between 10 and 250 km/h, or leave it blank to turn alerts off.");
+    if (kmh != null && (kmh < 10 || kmh > 250)) return setProblem("Set a limit between 10 and 250 km/h, or leave it blank to turn speed alerts off.");
     if (list.length > 10) return setProblem("Up to 10 email addresses per vehicle.");
     const bad = list.find((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
     if (bad) return setProblem(`"${bad}" doesn't look like an email address.`);
     setProblem(null);
-    save.mutate({ speed_limit_kmh: kmh, alert_emails: list }, { onSuccess: onClose });
+    saveSpeed.mutate(
+      { speed_limit_kmh: kmh, alert_emails: list },
+      { onSuccess: () => saveZones.mutate({ zone_ids: picked }, { onSuccess: onClose }) },
+    );
   };
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const all = zones.data ?? [];
   return (
     <Sheet
       open
-      title={`Speed alert · ${v.registration}`}
-      sub="When this vehicle goes over its limit, an alert appears under Alerts and each address below gets one email per spell of speeding."
+      title={`Alerts · ${v.registration}`}
+      sub="Alerts appear under Alerts and on the bell. Each address below also gets an email: one per spell of speeding, and one each time the vehicle leaves or comes back into a zone."
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Save speed alert"
-      busy={save.isPending}
-      error={problem ?? save.error?.message}
+      submitLabel="Save alerts"
+      busy={saveSpeed.isPending || saveZones.isPending}
+      error={problem ?? saveSpeed.error?.message ?? saveZones.error?.message}
     >
       <TextField label="Speed limit (km/h)" type="number" min="10" step="1" value={limit} onChange={setLimit} hint="Leave blank to turn speed alerts off." />
-      <TextField label="Email alerts to" value={emails} onChange={setEmails} placeholder="owner@company.com, manager@company.com" hint="Separate addresses with commas. Up to 10." wide />
+      <fieldset className="sm:col-span-2">
+        <legend className="mb-1.5 text-[13px] font-semibold text-ops-ink">Must stay inside</legend>
+        {all.length === 0 ? (
+          <p className="text-[12.5px] text-ops-muted">No zones yet. Add one under Records → Zones.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {all.map((z) => (
+              <label key={z.id} className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-ops-line px-3 py-1.5 text-[13px] text-ops-ink hover:bg-ops-canvas">
+                <input type="checkbox" checked={picked.includes(z.id)} onChange={() => toggle(z.id)} />
+                {z.name} <span className="text-ops-muted">({z.radius_km} km)</span>
+              </label>
+            ))}
+          </div>
+        )}
+        <p className="mt-1 text-[12px] text-ops-muted">Untick every zone to turn zone alerts off.</p>
+      </fieldset>
+      <TextField label="Email alerts to" value={emails} onChange={setEmails} placeholder="owner@company.com, manager@company.com" hint="Separate addresses with commas. Up to 10. Leave blank for in-app alerts only." wide />
     </Sheet>
   );
 }
 
-function SpeedAlertCell({ v }: { v: VehicleRec }) {
-  if (v.speed_limit_kmh == null) return <span className="text-ops-faint">Off</span>;
+function AlertCell({ v }: { v: VehicleRec }) {
+  const zones = useZones();
+  const names = (v.zone_ids ?? []).map((id) => zones.data?.find((z) => z.id === id)?.name).filter(Boolean) as string[];
+  if (v.speed_limit_kmh == null && names.length === 0) return <span className="text-ops-faint">Off</span>;
   const n = v.alert_emails?.length ?? 0;
   return (
-    <span>
-      <Pill tone="info">{v.speed_limit_kmh} km/h</Pill>
-      <span className="block text-[12px] text-ops-muted">{n === 0 ? "In app only" : `${n} email${n === 1 ? "" : "s"}`}</span>
+    <span className="inline-flex flex-col gap-1">
+      <span className="flex flex-wrap gap-1">
+        {v.speed_limit_kmh != null && <Pill tone="info">{v.speed_limit_kmh} km/h</Pill>}
+        {names.map((name) => <Pill key={name} tone="neutral">In {name}</Pill>)}
+      </span>
+      <span className="text-[12px] text-ops-muted">{n === 0 ? "In app only" : `${n} email${n === 1 ? "" : "s"}`}</span>
     </span>
   );
 }
@@ -213,7 +242,7 @@ export default function VehiclesTab() {
         ) : rows.length === 0 ? (
           <Empty>No vehicles yet.{isAdmin ? " Add your first vehicle to start recording." : ""}</Empty>
         ) : (
-          <Table head={["Registration", "Driver", "Odometer", "Insurance", "Licence disc", "Speed alert", "Status", ""]} minWidth={960}>
+          <Table head={["Registration", "Driver", "Odometer", "Insurance", "Licence disc", "Alerts", "Status", ""]} minWidth={960}>
             {rows.map((v) => (
               <tr key={v.id}>
                 <Td>
@@ -226,10 +255,10 @@ export default function VehiclesTab() {
                 <Td mono>{v.odometer_km != null ? `${v.odometer_km.toLocaleString("en-US")} km` : "—"}</Td>
                 <Td><ExpiryPill iso={v.insurance_expiry} /></Td>
                 <Td><ExpiryPill iso={v.licence_expiry} /></Td>
-                <Td><SpeedAlertCell v={v} /></Td>
+                <Td><AlertCell v={v} /></Td>
                 <Td><Pill tone={STATUS_TONE[v.status] ?? "neutral"}>{label(v.status)}</Pill></Td>
                 <Td className="text-right">
-                  {isAdmin && <RowButton onClick={() => setAlerting(v)}>Speed alert</RowButton>}
+                  {isAdmin && <RowButton onClick={() => setAlerting(v)}>Alerts</RowButton>}
                   {canEdit && <RowButton onClick={() => setEditing(v)}>Edit</RowButton>}
                   {isAdmin && <DeleteButton what={v.registration} busy={remove.isPending} onConfirm={() => remove.mutate({ id: v.id })} />}
                 </Td>
@@ -257,7 +286,7 @@ export default function VehiclesTab() {
         )}
       </Panel>
 
-      {alerting && <SpeedAlertSheet key={alerting.id} v={alerting} onClose={() => setAlerting(null)} />}
+      {alerting && <AlertSheet key={alerting.id} v={alerting} onClose={() => setAlerting(null)} />}
       {editing && <VehicleSheet key={editing === "new" ? "new" : editing.id} editing={editing} onClose={() => setEditing(null)} />}
     </div>
   );
