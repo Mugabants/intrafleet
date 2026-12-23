@@ -75,6 +75,15 @@ ssh -L 8082:localhost:8082 root@<server-ip>
 ```
 
 Then open http://localhost:8082 on your PC and register the first account (it becomes the Traccar admin).
+
+To have it open without a command on a Windows PC, keep the tunnel running from sign-in with `deploy/traccar-tunnel.ps1`
+(it reconnects by itself), then browse to http://127.0.0.1:8083. In PowerShell, from the project folder:
+
+```powershell
+$run = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PWD\deploy\traccar-tunnel.ps1`" -Server ubuntu@SERVER -Key `"$HOME\.ssh\KEY`""
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
+Register-ScheduledTask 'Intrafleet Traccar connection' -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument $run) -Trigger (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME") -Settings $settings
+```
 Put its login in the server's `.env` as `TRACCAR_EMAIL` and `TRACCAR_PASSWORD`, then `dc up -d backend`.
 
 ## 5. Register trackers and point them at the server
