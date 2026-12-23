@@ -1,7 +1,7 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { CopyLink, DeleteButton, ErrorNote, RowButton, SelectField, Sheet, TextField } from "@/components/records/form";
+import { DeleteButton, ErrorNote, InviteReady, RowButton, SelectField, Sheet, TextField, type EmailStatus } from "@/components/records/form";
 import { Button, Empty, PageHeader, Panel, Pill, Table, Td } from "@/components/ops/ui";
 import { api } from "@/lib/api";
 import { shortDate, useIsAdmin, useMe } from "@/lib/records";
@@ -10,7 +10,7 @@ type Role = "company_admin" | "fleet_manager" | "viewer";
 type Member = { user_id: string; email: string; full_name: string; role: Role; is_you: boolean; active: boolean; joined_at: string };
 type Invite = { id: string; email: string; full_name: string | null; role: Role; expires_at: string; expired: boolean; has_account: boolean };
 type Team = { members: Member[]; invitations: Invite[] };
-type Created = { id: string; email: string; role: Role; expires_at: string; token: string };
+type Created = { id: string; email: string; role: Role; expires_at: string; token: string; email_status: EmailStatus };
 
 const ROLES: { value: Role; label: string; can: string }[] = [
   { value: "company_admin", label: "Admin", can: "Everything, including vehicles, trackers and the team" },
@@ -39,15 +39,13 @@ function InviteSheet({ onClose, preset }: { onClose: () => void; preset?: Invite
   if (created) {
     return (
       <Sheet open title="Invitation ready" sub={`For ${created.email} as ${roleLabel(created.role)}.`} onClose={onClose} onSubmit={onClose} submitLabel="Done">
-        <div className="space-y-3 sm:col-span-2">
-          <p className="text-[13px] text-ops-ink2">
-            Send this link to them by WhatsApp, SMS or email. It works once and expires on {shortDate(created.expires_at)}.
-          </p>
-          <CopyLink link={inviteLink(created.token)} />
-          <p className="text-[12px] text-ops-muted">
-            For security the link is only shown now. If it gets lost, use “New link” on the pending invitation.
-          </p>
-        </div>
+        <InviteReady
+          email={created.email}
+          status={created.email_status}
+          expires={shortDate(created.expires_at)}
+          link={inviteLink(created.token)}
+          note="For security it's only shown now. If it gets lost, use “New link” on the pending invitation."
+        />
       </Sheet>
     );
   }
@@ -58,7 +56,7 @@ function InviteSheet({ onClose, preset }: { onClose: () => void; preset?: Invite
       sub={preset ? "The old link stops working." : "They choose their own password when they open the link."}
       onClose={onClose}
       onSubmit={() => create.mutate({ email: email.trim(), full_name: name.trim() || null, role })}
-      submitLabel="Create invitation link"
+      submitLabel="Send invitation"
       busy={create.isPending}
       error={create.error?.message}
     >
@@ -126,7 +124,7 @@ export default function TeamPage() {
       <PageHeader
         eyebrow="Team"
         title="People and access"
-        sub="Invite staff with a one-time link and choose what they can do. Removing someone ends their access straight away."
+        sub="Invite staff by email or with a one-time link, and choose what they can do. Removing someone ends their access straight away."
         actions={<Button variant="primary" onClick={() => setInviting("new")}>Invite someone</Button>}
       />
       <div className="grid gap-3 sm:grid-cols-3">

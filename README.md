@@ -10,7 +10,7 @@ Multi-tenant fleet management built on top of [Traccar](https://www.traccar.org/
 - **Dashboard**: overview, live, routes, analytics, fuel, drivers, maintenance and reports pages.
 - **Records (data entry)**: admins and fleet managers add and edit vehicles and drivers, assign drivers to vehicles (with history), and log refuels, maintenance jobs and other expenses. Viewers get read-only access.
 - **Trips**: dispatch plans trips, marks them started and arrived (with odometer and delivered/failed drops), or logs past ones. Routes and Analytics are worked out from these trips.
-- **Team and invitations**: company admins invite staff by email address and role, then send them the one-time link. The invitee picks a password (or uses an existing account) and is signed straight in. Admins can change roles and remove people; removal ends access at once.
+- **Team and invitations**: company admins invite staff by email address and role. The one-time link is emailed to them, and shown to copy as well. The invitee picks a password (or uses an existing account) and is signed straight in. Admins can change roles and remove people; removal ends access at once.
 - **Multi-tenancy and RBAC**: every request is scoped to the caller's organisation. A request for another tenant's vehicle or device returns 404.
 - **Auth**: Argon2 password hashing, short-lived access tokens, rotating refresh tokens and login throttling.
 - **Analytics engine**: average speed, utilisation, fuel efficiency and cost per km, anomaly gating, an explainable driver score and route adherence.
@@ -78,7 +78,7 @@ See [docs/TRACKERS.md](docs/TRACKERS.md) for Teltonika setup, port forwarding an
 Each client company has its own account and sees only its own vehicles, drivers and staff. The Intrafleet team
 manages clients from the **Admin** area (`/admin`):
 
-- **Clients**: create a client and get a one-time invite link for its first user, who becomes the client's admin
+- **Clients**: create a client; its first user is emailed a one-time invite link (also shown to copy) and becomes the client's admin
   and invites their own staff from the Team page. "View as client" opens the app exactly as that client sees it,
   with a banner; changes made there are logged under the admin's name.
 - **Trackers**: add a tracker by IMEI, assign it to a client (as a new vehicle or one they already have), move it
@@ -136,7 +136,7 @@ All settings live in `.env`; see [.env.example](.env.example) for the full list.
 | `TRACCAR_BASE_URL`, `TRACCAR_TOKEN` | Backend access to the Traccar API (server-side only) |
 | `APP_DOMAIN` | Production domain used by Caddy |
 | `NEXT_PUBLIC_MAP_STYLE` | Optional MapLibre style URL (default: Carto Dark Matter) |
-| `SMTP_USER`, `SMTP_PASSWORD` | Gmail account and app password that send speed alert emails (see below) |
+| `SMTP_USER`, `SMTP_PASSWORD` | Gmail account and app password that send speed alert and invitation emails (see below) |
 
 ### Speed and zone alerts
 

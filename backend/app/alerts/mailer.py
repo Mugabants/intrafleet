@@ -1,4 +1,4 @@
-"""Send alert emails through Gmail (or any STARTTLS SMTP server). The password never appears in logs.
+"""Send emails (alerts and invitations) through Gmail (or any STARTTLS SMTP server). The password never appears in logs.
 
 Try it from the backend folder:  python -m app.alerts.mailer you@example.com
 """
@@ -17,7 +17,7 @@ from app.core.config import get_settings
 log = logging.getLogger("intrafleet.mail")
 
 
-def send_email(to: list[str], subject: str, body: str, smtp_factory=smtplib.SMTP) -> str:
+def send_email(to: list[str], subject: str, body: str, smtp_factory=smtplib.SMTP, sender: str = "Intrafleet alerts") -> str:
     """Returns "sent", "not_configured", "no_recipients" or "failed"."""
     s = get_settings()
     if not to:
@@ -25,7 +25,7 @@ def send_email(to: list[str], subject: str, body: str, smtp_factory=smtplib.SMTP
     if not (s.smtp_user and s.smtp_password):
         return "not_configured"
     msg = EmailMessage()
-    msg["From"] = formataddr(("Intrafleet alerts", s.smtp_from or s.smtp_user))
+    msg["From"] = formataddr((sender, s.smtp_from or s.smtp_user))
     msg["To"] = ", ".join(to)
     msg["Subject"] = subject
     msg.set_content(body)
@@ -35,7 +35,7 @@ def send_email(to: list[str], subject: str, body: str, smtp_factory=smtplib.SMTP
             smtp.login(s.smtp_user, s.smtp_password)
             smtp.send_message(msg)
     except (smtplib.SMTPException, OSError) as e:
-        log.warning("Alert email failed: %s", type(e).__name__)  # the exception text can echo credentials
+        log.warning("Email failed: %s", type(e).__name__)  # the exception text can echo credentials
         return "failed"
     return "sent"
 

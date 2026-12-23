@@ -493,3 +493,17 @@ def test_live_hides_last_report_from_before_assignment(env, traccar, monkeypatch
     monkeypatch.setattr(TraccarClient, "devices", devices)
     row = next(v for v in c.get(f"{API}/fleet/live", headers=view(c, i, i["b"])).json() if v["registration"] == "T1")
     assert row["last_device_update"] is None
+
+
+# ---------- invitation links are emailed as well as shown ----------
+def test_new_client_and_admin_invitations_are_emailed(env, monkeypatch):
+    c, i, _ = env
+    sent = []
+    monkeypatch.setattr("app.api.platform.send_invite", lambda **kw: sent.append(kw) or "sent")
+    new = c.post(f"{API}/platform/clients", json={"name": "Zim Haulage", "admin_email": "Boss@Zim.co.zw",
+                                                  "admin_name": "Rudo"}, headers=hdr(i["ops"])).json()
+    ops = invite_admin(c, i, "new@intrafleet.io").json()
+    assert new["invite"]["email_status"] == ops["email_status"] == "sent"
+    assert [(m["email"], m["name"], m["organization"], m["token"]) for m in sent] == [
+        ("boss@zim.co.zw", "Rudo", "Zim Haulage", new["invite"]["token"]),
+        ("new@intrafleet.io", "New Ops", "the Intrafleet admin team", ops["token"])]
