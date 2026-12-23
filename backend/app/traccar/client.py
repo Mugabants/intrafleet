@@ -9,6 +9,10 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+import ssl
+from functools import lru_cache
+
+import certifi
 import httpx
 
 from app.core.config import get_settings
@@ -20,6 +24,12 @@ class TraccarError(Exception):
 
 def _iso(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+@lru_cache(maxsize=1)
+def _ssl_context() -> ssl.SSLContext:
+    """Loading the certificate store takes ~0.25 s and blocks the server; do it once, not per request."""
+    return ssl.create_default_context(cafile=certifi.where())
 
 
 class TraccarClient:
@@ -35,7 +45,8 @@ class TraccarClient:
         elif s.traccar_email:
             auth = httpx.BasicAuth(s.traccar_email, s.traccar_password)
         self._http = httpx.AsyncClient(base_url=self.base_url, headers=headers, auth=auth,
-                                       timeout=httpx.Timeout(15.0), transport=transport)
+                                       timeout=httpx.Timeout(15.0), transport=transport,
+                                       verify=_ssl_context())
 
     async def aclose(self) -> None:
         await self._http.aclose()
