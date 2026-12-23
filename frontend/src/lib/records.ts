@@ -19,6 +19,9 @@ export type VehicleRec = {
   speed_limit_kmh: number | null;
   alert_emails: string[];
   zone_ids: string[];
+  sms_number: string | null;
+  tracker_sms_status: "sent" | "queued" | "failed" | "no_tracker" | null;
+  tracker_sms_at: string | null;
   odometer_km: number | null;
   group_name: string | null;
   insurance_expiry: string | null;

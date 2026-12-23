@@ -121,8 +121,10 @@ function AlertSheet({ v, onClose }: { v: VehicleRec; onClose: () => void }) {
   const [limit, setLimit] = useState(v.speed_limit_kmh?.toString() ?? "");
   const [emails, setEmails] = useState((v.alert_emails ?? []).join(", "));
   const [picked, setPicked] = useState<string[]>(v.zone_ids ?? []);
+  const [sms, setSms] = useState(v.sms_number ?? "");
   const [problem, setProblem] = useState<string | null>(null);
-  const saveSpeed = useSave<{ speed_limit_kmh: number | null; alert_emails: string[] }>("PUT", () => `/vehicles/${v.id}/speed-alert`);
+  const saveSpeed = useSave<{ speed_limit_kmh: number | null; alert_emails: string[]; sms_number: string }>("PUT", () => `/vehicles/${v.id}/speed-alert`);
+  const pushTracker = useSave<Record<string, never>>("POST", () => `/vehicles/${v.id}/tracker-sms`);
   const saveZones = useSave<{ zone_ids: string[] }>("PUT", () => `/vehicles/${v.id}/zones`);
   const submit = () => {
     const list = emails.split(/[\s,;]+/).map((e) => e.trim()).filter(Boolean);
@@ -131,10 +133,18 @@ function AlertSheet({ v, onClose }: { v: VehicleRec; onClose: () => void }) {
     if (list.length > 10) return setProblem("Up to 10 email addresses per vehicle.");
     const bad = list.find((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
     if (bad) return setProblem(`"${bad}" doesn't look like an email address.`);
+    if (sms.trim() && !/^\+?[\d\s\-()]{9,18}$/.test(sms.trim())) return setProblem("Enter the text number like 0789 727 868.");
     setProblem(null);
+    const tracked = v.traccar_device_id != null;
     saveSpeed.mutate(
-      { speed_limit_kmh: kmh, alert_emails: list },
-      { onSuccess: () => saveZones.mutate({ zone_ids: picked }, { onSuccess: onClose }) },
+      { speed_limit_kmh: kmh, alert_emails: list, sms_number: sms.trim() },
+      {
+        onSuccess: () =>
+          saveZones.mutate(
+            { zone_ids: picked },
+            { onSuccess: () => (tracked ? pushTracker.mutate({}, { onSuccess: onClose }) : onClose()) },
+          ),
+      },
     );
   };
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
@@ -147,8 +157,8 @@ function AlertSheet({ v, onClose }: { v: VehicleRec; onClose: () => void }) {
       onClose={onClose}
       onSubmit={submit}
       submitLabel="Save alerts"
-      busy={saveSpeed.isPending || saveZones.isPending}
-      error={problem ?? saveSpeed.error?.message ?? saveZones.error?.message}
+      busy={saveSpeed.isPending || saveZones.isPending || pushTracker.isPending}
+      error={problem ?? saveSpeed.error?.message ?? saveZones.error?.message ?? pushTracker.error?.message}
     >
       <TextField label="Speed limit (km/h)" type="number" min="10" step="1" value={limit} onChange={setLimit} hint="Leave blank to turn speed alerts off." />
       <fieldset className="sm:col-span-2">
@@ -167,15 +177,34 @@ function AlertSheet({ v, onClose }: { v: VehicleRec; onClose: () => void }) {
         )}
         <p className="mt-1 text-[12px] text-ops-muted">Untick every zone to turn zone alerts off.</p>
       </fieldset>
+      <TextField
+        label="Text alerts to"
+        type="tel"
+        value={sms}
+        onChange={setSms}
+        placeholder="0789 727 868"
+        hint={
+          v.traccar_device_id != null
+            ? "One number. The tracker texts it from its own SIM when the vehicle goes over the limit or leaves its first zone (uses the tracker SIM's airtime)."
+            : "One number. Needs a tracker fitted to this vehicle."
+        }
+        wide
+      />
       <TextField label="Email alerts to" value={emails} onChange={setEmails} placeholder="owner@company.com, manager@company.com" hint="Separate addresses with commas. Up to 10. Leave blank for in-app alerts only." wide />
     </Sheet>
   );
 }
 
+const TRACKER_STATUS: Record<string, string> = {
+  queued: "Tracker gets the settings when it next connects",
+  failed: "Couldn't reach the tracker; save again to retry",
+  no_tracker: "No tracker fitted, so no texts",
+};
+
 function AlertCell({ v }: { v: VehicleRec }) {
   const zones = useZones();
   const names = (v.zone_ids ?? []).map((id) => zones.data?.find((z) => z.id === id)?.name).filter(Boolean) as string[];
-  if (v.speed_limit_kmh == null && names.length === 0) return <span className="text-ops-faint">Off</span>;
+  if (v.speed_limit_kmh == null && names.length === 0 && !v.sms_number) return <span className="text-ops-faint">Off</span>;
   const n = v.alert_emails?.length ?? 0;
   return (
     <span className="inline-flex flex-col gap-1">
@@ -183,7 +212,15 @@ function AlertCell({ v }: { v: VehicleRec }) {
         {v.speed_limit_kmh != null && <Pill tone="info">{v.speed_limit_kmh} km/h</Pill>}
         {names.map((name) => <Pill key={name} tone="neutral">In {name}</Pill>)}
       </span>
-      <span className="text-[12px] text-ops-muted">{n === 0 ? "In app only" : `${n} email${n === 1 ? "" : "s"}`}</span>
+      <span className="text-[12px] text-ops-muted">
+        {n === 0 ? "In app" : `${n} email${n === 1 ? "" : "s"}`}
+        {v.sms_number && ` · texts ${v.sms_number}`}
+      </span>
+      {v.sms_number && v.tracker_sms_status && v.tracker_sms_status !== "sent" && (
+        <span className={`text-[12px] ${v.tracker_sms_status === "queued" ? "text-ops-muted" : "text-ops-coral"}`}>
+          {TRACKER_STATUS[v.tracker_sms_status]}
+        </span>
+      )}
     </span>
   );
 }
