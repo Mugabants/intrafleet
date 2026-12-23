@@ -73,6 +73,20 @@ class TraccarClient:
             raise TraccarError(f"Traccar error {r.status_code}")
         return r.json()
 
+    async def send_command(self, device_id: int, data: str) -> str:
+        """Send a text command (e.g. Teltonika setparam) over the tracker's data link: "sent", or "queued" until
+        the tracker next connects."""
+        try:
+            r = await self._http.post("/api/commands/send",
+                                      json={"deviceId": device_id, "type": "custom", "attributes": {"data": data}})
+        except httpx.HTTPError as e:
+            raise TraccarError(f"Traccar unreachable: {type(e).__name__}") from None
+        if r.status_code in (401, 403):
+            raise TraccarError("Traccar rejected credentials")
+        if r.status_code >= 400:
+            raise TraccarError(f"Traccar error {r.status_code}")
+        return "queued" if r.status_code == 202 else "sent"
+
     async def find_device(self, imei: str) -> dict | None:
         found = await self._get("/devices", {"uniqueId": imei}) or []
         return found[0] if found else None

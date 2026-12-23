@@ -108,3 +108,11 @@ def test_upgrade_adds_alert_zone_column(tmp_path):
     with eng.begin() as c:
         c.exec_driver_sql("CREATE TABLE alerts (id CHAR(32) PRIMARY KEY, kind VARCHAR(40))")
     assert "alerts.zone_id" in upgrade(eng)
+
+
+def test_upgrade_adds_tracker_sms_columns(tmp_path):
+    eng = create_engine(f"sqlite:///{tmp_path / 'old_sms.db'}")
+    with eng.begin() as c:
+        c.exec_driver_sql("CREATE TABLE vehicles (id CHAR(32) PRIMARY KEY, registration VARCHAR(20))")
+    added = upgrade(eng)
+    assert {"vehicles.sms_number", "vehicles.tracker_sms_status", "vehicles.tracker_sms_at"} <= set(added)

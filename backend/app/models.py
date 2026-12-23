@@ -142,6 +142,9 @@ class Vehicle(UUIDPk, Stamped, Base):
     # speed alerts: None = off; who gets the email for this vehicle
     speed_limit_kmh: Mapped[float | None] = mapped_column(Float, nullable=True)
     alert_emails: Mapped[list] = mapped_column(JSON, default=list)
+    sms_number: Mapped[str | None] = mapped_column(String(20), nullable=True)  # the tracker texts this number
+    tracker_sms_status: Mapped[str | None] = mapped_column(String(20), nullable=True)  # sent|queued|failed|no_tracker
+    tracker_sms_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     zone_links: Mapped[list["VehicleZone"]] = relationship(lazy="selectin", viewonly=True)
 
     @property

@@ -103,3 +103,35 @@ def set_vehicle_zones(vehicle_id: uuid.UUID, body: VehicleZonesIn, p: Principal 
     db.commit()
     db.refresh(v)
     return VehicleOut.model_validate(v)
+
+
+@router.post("/vehicles/{vehicle_id}/tracker-sms", tags=["zones"])
+async def push_tracker_sms(vehicle_id: uuid.UUID, p: Principal = Depends(tenant(Role.company_admin)),
+                           db: Session = Depends(get_db)):
+    """Send this vehicle's speed limit, first zone and text number to its tracker, which then texts that number
+    itself from its own SIM. Company admins only."""
+    from app.alerts.tracker_sms import TrackerZone, tracker_commands
+    from app.api.routes import VehicleOut
+    from app.traccar.client import TraccarClient, TraccarError
+    v = _owned(db, Vehicle, vehicle_id, p, "Vehicle")
+    if v.traccar_device_id is None:
+        v.tracker_sms_status = "no_tracker"
+    else:
+        zone = db.scalar(select(Zone).join(VehicleZone, VehicleZone.zone_id == Zone.id)
+                         .where(VehicleZone.vehicle_id == v.id, Zone.deleted_at.is_(None)).order_by(Zone.name).limit(1))
+        cmds = tracker_commands(v.registration, v.speed_limit_kmh,
+                                TrackerZone(zone.name, zone.center_lat, zone.center_lon, zone.radius_km) if zone else None,
+                                v.sms_number)
+        client = TraccarClient()
+        try:
+            results = [await client.send_command(v.traccar_device_id, c) for c in cmds]
+            v.tracker_sms_status = "queued" if "queued" in results else "sent"
+        except TraccarError:
+            v.tracker_sms_status = "failed"
+        finally:
+            await client.aclose()
+    v.tracker_sms_at = datetime.now(timezone.utc)
+    audit(db, p, "vehicle_tracker_sms", "vehicle", str(v.id), {"status": v.tracker_sms_status})
+    db.commit()
+    db.refresh(v)
+    return VehicleOut.model_validate(v)

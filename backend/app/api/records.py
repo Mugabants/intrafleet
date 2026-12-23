@@ -207,6 +207,13 @@ def update_vehicle(vehicle_id: uuid.UUID, body: VehiclePatch, p: Principal = Dep
 class SpeedAlertIn(BaseModel):
     speed_limit_kmh: float | None = Field(default=None, ge=10, le=250)  # None = no alerts
     alert_emails: list[EmailStr] = Field(default_factory=list, max_length=10)
+    sms_number: str | None = None  # blank = no text alerts
+
+    @field_validator("sms_number")
+    @classmethod
+    def _phone(cls, v):
+        from app.alerts.tracker_sms import normalise_phone
+        return normalise_phone(v) if v and v.strip() else None
 
 
 @router.put("/vehicles/{vehicle_id}/speed-alert", tags=["vehicles"])
@@ -223,6 +230,8 @@ def set_speed_alert(vehicle_id: uuid.UUID, body: SpeedAlertIn, p: Principal = De
             db.delete(watch)
     v.speed_limit_kmh = body.speed_limit_kmh
     v.alert_emails = list(dict.fromkeys(str(e).lower() for e in body.alert_emails))  # lower-case, no repeats
+    if "sms_number" in body.model_fields_set:
+        v.sms_number = body.sms_number
     audit(db, p, "vehicle_speed_alert", "vehicle", str(v.id),
           {"speed_limit_kmh": v.speed_limit_kmh, "recipients": len(v.alert_emails)})
     db.commit()
