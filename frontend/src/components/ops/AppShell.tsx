@@ -4,11 +4,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { LogoMark } from "@/components/Logo";
+import { AlertToasts, NotificationBell } from "./Notifications";
 import { api, logout, viewAs, type Me } from "@/lib/api";
 import { ago } from "@/lib/format";
 import { POLL_MS, useLiveFleet, useNow, useOps } from "@/lib/ops/useOps";
 import {
-  IconAlert, IconAnalytics, IconBell, IconClose, IconDrivers, IconFuel, IconLogout, IconMenu, IconOverview,
+  IconAlert, IconAnalytics, IconClose, IconDrivers, IconFuel, IconLogout, IconMenu, IconOverview,
   IconEdit, IconMoon, IconTeam, IconReport, IconRoute, IconSearch, IconSun, IconTruck, IconWrench,
 } from "./icons";
 import { setOpsTheme, useOpsTheme } from "@/lib/ops/theme";
@@ -358,15 +359,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </div>
           <LiveState />
           <ThemeToggle />
-          <Link href={`${NAV_BASE}/reports#exceptions`} className="relative grid h-10 w-10 shrink-0 place-items-center rounded-md border border-ops-line text-ops-ink2 hover:bg-ops-canvas" aria-label={`${highOpen} urgent item${highOpen === 1 ? "" : "s"}`}>
-            <IconBell size={18} />
-            {highOpen > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-ops-coral ring-2 ring-ops-panel" aria-hidden />}
-          </Link>
+          <NotificationBell urgent={highOpen} />
         </header>
         {me.data?.viewing_client && <ViewingBanner name={me.data.viewing_client.name} />}
         <main id="ops-main" className="min-w-0 flex-1">
           {children}
         </main>
+        <AlertToasts />
       </div>
     </div>
   );
