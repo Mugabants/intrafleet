@@ -1,31 +1,33 @@
 # Intrafleet walkthrough
 
-A tour of the operations console, page by page. The screenshots were taken on 17 December 2026 from a freshly
-seeded demo organisation ("Demo Co (demo data)"): 8 vehicles and 6 drivers around Harare, about 12 weeks of
-trips, a month of refuels and a service history. Everything in them is fictional. Vehicle positions on the
-map are simulated (demo mode). Every other figure is worked out from the records in the database, except idle time on
-the Fuel page, which is sample data.
+A tour of the operations console, page by page. The screenshots were taken on 24 December 2026 from a separate demo copy
+of the app ("Demo Co (demo data)"): 8 vehicles and 6 drivers around Harare, about 12 weeks of trips, a month of refuels
+and a service history. Everything in them is fictional: people, vehicles, trackers and drives.
 
-The text was updated on 24 December 2026. Pages added since the screenshots were taken are described in
-[Newer pages](#12-newer-pages), and the menu in the pictures doesn't show them.
+The positions came from a simulated tracker feed, and the app worked out the alerts, distances and replays from it as it
+would for real trackers. No emails were sent. Every other figure is worked out from the records in the database, except
+idle time on the Fuel page, which is sample data.
 
-To see the same thing locally, see [Run it yourself](#run-it-yourself) at the end.
+To try the app locally, see [Run it yourself](#run-it-yourself) at the end.
 
 ## Contents
 
 1. [Sign in](#1-sign-in)
 2. [Overview](#2-overview)
 3. [Live fleet](#3-live-fleet)
-4. [Routes and trips](#4-routes-and-trips)
-5. [Drivers](#5-drivers)
-6. [Maintenance](#6-maintenance)
-7. [Fuel and energy](#7-fuel-and-energy)
-8. [Reports](#8-reports)
-9. [Analytics](#9-analytics)
-10. [Records](#10-records)
-11. [Team and invitations](#11-team-and-invitations)
-12. [Newer pages](#12-newer-pages): alerts, replay, distance and speed, zones, admin area
-13. [Who can do what](#who-can-do-what)
+4. [Replay](#4-replay)
+5. [Distance and speed](#5-distance-and-speed)
+6. [Alerts](#6-alerts)
+7. [Routes and trips](#7-routes-and-trips)
+8. [Drivers](#8-drivers)
+9. [Maintenance](#9-maintenance)
+10. [Fuel and energy](#10-fuel-and-energy)
+11. [Reports](#11-reports)
+12. [Analytics](#12-analytics)
+13. [Records](#13-records)
+14. [Team and invitations](#14-team-and-invitations)
+15. [Admin area](#15-admin-area)
+16. [Who can do what](#who-can-do-what)
 
 ---
 
@@ -57,16 +59,46 @@ on the Reports page.
 
 ## 3. Live fleet
 
-![Live fleet map with vehicle list](screenshots/03-live-fleet.png)
+![Live fleet map with the vehicle list and one vehicle's details](screenshots/03-live-fleet.png)
 
-Every vehicle on the map, refreshed every 5 seconds, with a searchable list filtered by state. Each vehicle
-shows its current driver from the assignment records. With real trackers connected (Traccar), positions are
-live; in demo mode they are simulated and the page says so. Selecting a vehicle shows the road and area it is in, or the
-last road it drove on while it is parked (Zimbabwe only).
+Every vehicle on the map, refreshed every 5 seconds, with a searchable list filtered by state. Selecting a vehicle draws
+its recent trail and shows its road, area, driver, speed and last report. While it is parked, the panel shows the last road
+it drove on. Road and area names cover Zimbabwe only.
 
-## 4. Routes and trips
+With real trackers connected (Traccar), positions are live. In demo mode they are simulated and the page says so.
 
-![Routes: today's trips with on-time readings and 30-day trend](screenshots/04-routes.png)
+## 4. Replay
+
+![Replaying a truck's drive from Chegutu to Harare](screenshots/04-replay.png)
+
+Opens on a vehicle's last drive and plays its recorded path on the map, with the time and speed at each point. The list
+shows each drive of the day with its distance, top speed and average speed. Any earlier day can be picked, and playback
+runs at 10 to 120 times real speed.
+
+## 5. Distance and speed
+
+![Distance and speed over one month](screenshots/05-distance-speed.png)
+
+How far each vehicle went and how fast, worked out from the trackers' recorded positions: today, 1 or 2 weeks, a month, all
+time or chosen dates. Average speed counts only the time spent moving. Driving is credited to whoever was assigned to the
+vehicle at the time.
+
+## 6. Alerts
+
+![Alerts for a truck that left Harare and came back](screenshots/06-alerts.png)
+
+Raised when a vehicle:
+
+- stays over its speed limit;
+- leaves one of its zones, or comes back into it;
+- enters a town while it is outside all its zones.
+
+New alerts also show on the bell, as a pop-up while the app is open, and by email to the addresses set for that vehicle.
+**Mark seen** clears one from the open list, and **All** shows the earlier ones too.
+
+## 7. Routes and trips
+
+![Routes: today's trips with on-time readings and 30-day trend](screenshots/07-routes.png)
 
 Dispatch's board for yesterday, today, tomorrow or the next 7 days:
 
@@ -76,91 +108,105 @@ Dispatch's board for yesterday, today, tomorrow or the next 7 days:
   vehicle's odometer as the start reading), mark it **Arrived**, edit or cancel it.
 - **On-time trend** for the last 30 days.
 
-![Planning a trip](screenshots/05-plan-trip.png)
+![Planning a trip](screenshots/08-plan-trip.png)
 
 **Plan trip** opens this form: vehicle (the driver fills in from the vehicle's assignment), from, to, planned
 times, distance, number of drops and a reference. Setting the status to Completed logs a trip that has already
 happened. When a trip is marked arrived, the end odometer gives the real distance and moves the vehicle's
 odometer forward. A vehicle can only be on one trip at a time.
 
-## 5. Drivers
+## 8. Drivers
 
-![Drivers and compliance](screenshots/06-drivers.png)
+![Drivers and compliance](screenshots/09-drivers.png)
 
 The driver roster with licence status (compliant, expiring within 30 days, expired, not recorded), which
 vehicle each person drives, and filters for active drivers, those needing attention and those without a
 vehicle. Selecting a driver shows their documents, recent assignments and fuel over the last 30 days.
 
-## 6. Maintenance
+## 9. Maintenance
 
-![Maintenance and availability](screenshots/07-maintenance.png)
+![Maintenance and availability](screenshots/10-maintenance.png)
 
 Service status for every vehicle, worked out from its odometer and the next due point (km or date) on its
 last completed service: available, due soon (within 1,000 km or 14 days), overdue, in the workshop or no
 schedule. Also shows what's in the workshop now and maintenance spend over the last 90 days.
 
-## 7. Fuel and energy
+## 10. Fuel and energy
 
-![Fuel and energy](screenshots/08-fuel.png)
+![Fuel and energy](screenshots/11-fuel.png)
 
 Litres bought per day, what was spent and the average price, and **fuel efficiency per vehicle**:
 litres bought after the first odometer reading, over the distance between the first and last reading,
 compared with the vehicle's expected L/100 km. The idle-time panel is still sample data (marked as such)
 because it needs ignition events from the trackers.
 
-## 8. Reports
+## 11. Reports
 
-![Operations report](screenshots/09-reports.png)
+![Operations report](screenshots/12-reports.png)
 
 The readings as a table with actual, target and status; spend per month for six months and a breakdown by
 category for this month, last month or the last 90 days (each currency kept separate, never converted); and
 the full needs-attention list with an urgent/watch filter. **Export CSV** downloads all three; **Print**
 gives a paper copy.
 
-## 9. Analytics
+## 12. Analytics
 
-![Analytics: 12-week trends](screenshots/10-analytics.png)
+![Analytics: 12-week trends](screenshots/13-analytics.png)
 
 Week-by-week trends over 12 weeks: on-time arrivals, delivery success, vehicles in use (share of
 vehicle-days with at least one trip) and cost per km (recorded costs over the distance of finished trips).
 Below: on-time rate per driver and distance per vehicle over the last 30 days.
 
-## 10. Records
+## 13. Records
 
-![Records: vehicles](screenshots/11-records-vehicles.png)
+![Records: vehicles](screenshots/14-records-vehicles.png)
 
 Where the team enters and corrects data, one tab per record type: **Vehicles** (with a driver picker on every
-row, so assigning someone is one click), **Drivers**, **Trips**, **Fuel**, **Maintenance** and **Expenses**.
+row, so assigning someone is one click), **Zones**, **Drivers**, **Trips**, **Fuel**, **Maintenance** and **Expenses**.
 Assignment history is kept, and a driver holds one vehicle at a time.
 
-![Records: trips](screenshots/12-records-trips.png)
+![Setting a vehicle's speed limit, zones and alert addresses](screenshots/15-vehicle-alerts.png)
+
+**Alerts** on a vehicle's row sets its speed limit, the zones it must stay inside, and who gets a text or an email. Only
+company admins can change these.
+
+![Records: zones](screenshots/16-records-zones.png)
+
+A zone is a circle: a centre point and a radius. One zone can be used for many vehicles.
+
+![Records: trips](screenshots/17-records-trips.png)
 
 The Trips tab lists every trip from the last 100 days and ahead, with the same Start, Arrived, Edit and
 Cancel actions as the Routes page.
 
-## 11. Team and invitations
+## 14. Team and invitations
 
-![Team page](screenshots/13-team.png)
+![Team page](screenshots/18-team.png)
 
 Company admins see who has access and what they can do, change roles and remove people (removal ends their
 access at once). Admins can't demote or remove themselves.
 
-![Inviting someone](screenshots/14-invite.png)
+![Inviting someone](screenshots/19-invite.png)
 
 **Invite someone** takes an email, an optional name and a role, then emails them a one-time link. The link
 is also shown, to copy and send by WhatsApp or SMS. The link lasts 7 days and works once. The person opening it picks a password (or uses
 the one for their existing account) and is signed straight in.
 
-## 12. Newer pages
+## 15. Admin area
 
-- **Alerts**: speeding, leaving a zone, coming back, and each town entered while outside every zone. New alerts also show
-  on the bell, as a pop-up while the app is open, and by email to the addresses set for that vehicle.
-- **Replay**: opens on a vehicle's last drive and plays its recorded path on the map. Any earlier day can be picked.
-- **Distance & speed**: distance, driving time, top speed and average speed per vehicle and driver, for today, 1 or 2
-  weeks, a month, all time or chosen dates.
-- **Records → Zones**: circles a vehicle should stay inside. Each vehicle's zones, speed limit and alert emails are set
-  under Records → Vehicles → Alerts.
-- **Admin area**: for Intrafleet admins only. Clients, trackers, other admins, and "View as client".
+For the Intrafleet team only; clients never see it.
+
+![Admin area: clients](screenshots/20-admin-clients.png)
+
+**Clients** lists every company. **New client** creates one and invites its first admin. **View as client** opens the app as
+that client sees it, with a banner, and anything changed there is logged under the Intrafleet admin's name.
+
+![Admin area: trackers](screenshots/21-admin-trackers.png)
+
+**Trackers** lists every tracker with its IMEI, model, last report and client. Trackers are added here, then assigned to a
+client's vehicle, moved or unassigned. A client never sees a tracker's history from before they got it.
+
+The third tab, **Admins**, invites and removes other Intrafleet admins.
 
 ## Who can do what
 
@@ -193,7 +239,8 @@ npm run dev
 ```
 
 Open http://localhost:3000 and sign in with the demo login printed by `seed_demo.py`. Set `DEMO_MODE=true` in
-`backend/.env` for simulated vehicle positions. The demo login is for local use only: its password is in this
+`backend/.env` for simulated vehicle positions. Demo mode has no recorded drives, so Alerts, Replay and Distance & speed
+stay empty there: they need trackers. The demo login is for local use only: its password is in this
 repository, so real deployments should use their own admin account.
 
 ## Not shown yet
