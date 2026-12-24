@@ -82,7 +82,9 @@ To have it open without a command on a Windows PC, keep the tunnel running from 
 ```powershell
 $run = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PWD\deploy\traccar-tunnel.ps1`" -Server ubuntu@SERVER -Key `"$HOME\.ssh\KEY`""
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
-Register-ScheduledTask 'Intrafleet Traccar connection' -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument $run) -Trigger (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME") -Settings $settings
+# at sign-in, and checked every 5 minutes in case it has quit
+$when = (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"), (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5))
+Register-ScheduledTask 'Intrafleet Traccar connection' -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument $run) -Trigger $when -Settings $settings
 ```
 Put its login in the server's `.env` as `TRACCAR_EMAIL` and `TRACCAR_PASSWORD`, then `dc up -d backend`.
 
@@ -132,6 +134,39 @@ dc up -d
 ```
 
 On a new server, finish the setup first so both databases exist. Use the old `.env`, or the app can't sign in to Traccar.
+
+## Reach an AWS server without an open SSH port
+
+Optional, for a server on EC2. AWS Session Manager carries SSH from any network, so the firewall needs no SSH rule for your
+PC. It is free on EC2.
+
+1. Give the server an IAM role with only `AmazonSSMManagedInstanceCore`, then run `sudo snap restart amazon-ssm-agent` on it.
+2. Create an IAM user for the PC, without console access, with only this policy (fill in the capitals):
+
+   ```json
+   {"Version": "2012-10-17", "Statement": [
+     {"Effect": "Allow", "Action": "ssm:StartSession", "Resource": [
+       "arn:aws:ec2:REGION:ACCOUNT:instance/INSTANCE_ID", "arn:aws:ssm:*:*:document/AWS-StartSSHSession"]},
+     {"Effect": "Allow", "Action": ["ssmmessages:OpenDataChannel", "ssm:ResumeSession", "ssm:TerminateSession"],
+      "Resource": "arn:aws:ssm:*:*:session/*",
+      "Condition": {"StringEquals": {"ssm:resourceTag/aws:ssmmessages:session-id": "${aws:userid}"}}}]}
+   ```
+
+3. On the PC, install the AWS CLI and the Session Manager plugin, create an access key for that user and enter it with
+   `aws configure --profile intrafleet`.
+4. Add this to `~/.ssh/config`:
+
+   ```
+   Host intrafleet
+     HostName INSTANCE_ID
+     User ubuntu
+     IdentityFile ~/.ssh/KEY
+     ServerAliveInterval 15
+     ProxyCommand C:\Progra~1\Amazon\AWSCLIV2\aws.exe ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p --profile intrafleet
+   ```
+
+`ssh intrafleet` now works, and so does `-Server intrafleet` in the two scripts in this guide. Once it does, remove the PC's
+SSH rule from the security group.
 
 ## Updating
 
