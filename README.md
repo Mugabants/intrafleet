@@ -168,6 +168,7 @@ cd backend; .venv\Scripts\python -m app.alerts.mailer you@example.com
 
 ## Documentation
 
+- [Code roadmap](docs/CODE-ROADMAP.md): how the code works, where the important modules are, what depends on what
 - [Architecture](docs/ARCHITECTURE.md): components, tenancy model, verified Traccar units, data honesty rules
 - [Deployment](docs/DEPLOY.md): single-server production setup
 - [Trackers](docs/TRACKERS.md): connecting Teltonika devices
