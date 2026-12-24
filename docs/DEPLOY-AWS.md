@@ -52,7 +52,7 @@ for IP `13.245.10.7` that's `APP_DOMAIN=app.13-245-10-7.sslip.io`, and trackers 
 On your PC, `deploy/.env.production` holds fresh random passwords (make a new one with
 `python deploy/new-env.py` if it's missing). Open it and fill in `APP_DOMAIN`. Leave the Traccar login empty for now.
 For speed alert and invitation emails, add `SMTP_USER=intrafleet4@gmail.com` and `SMTP_PASSWORD=` followed by the Gmail app
-password (see the README's "Speed alerts"); without it alerts still show in the app, and
+password (see the README's "Speed and zone alerts"); without it alerts still show in the app, and
 invitation links have to be copied and sent by hand.
 
 On the server: in Lightsail, click the instance's **Connect using SSH** (a terminal in the browser). Then:

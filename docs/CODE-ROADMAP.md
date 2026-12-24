@@ -563,9 +563,6 @@ email. The frontend has type checking but no automated tests.
 
 Things that could mislead someone reading the code.
 
-- **[ARCHITECTURE.md](ARCHITECTURE.md) describes an earlier plan.** It names Alembic, Redis, Celery and Nginx, and the
-  code uses none of them. Its table of Traccar units is still useful. The README's tech stack and
-  [DEVELOPMENT_CHECKLIST.md](../DEVELOPMENT_CHECKLIST.md) are out of date in the same way.
 - **Most of `analytics/engine.py` is unused.** Only `average_speed_kmh` is called by the app. The driver score, fuel
   anomaly and other formulas are tested but not connected to anything, and `api/routes.py` imports the module without
   using it.

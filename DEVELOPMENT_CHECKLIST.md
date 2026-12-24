@@ -1,46 +1,68 @@
-# Development checklist (status as of 2026-11-13)
+# Development checklist (status as of 2026-12-24)
 
-Legend: ✅ implemented and verified · 🟡 written, NOT executed · ⬜ not started
+What works, what has been checked and what is missing. For how it works, see [docs/CODE-ROADMAP.md](docs/CODE-ROADMAP.md).
 
-## Verified (executed here)
-- ✅ Unit conversion (knots→km/h, m→km), Traccar position/trip/stop normalisation, status classification — 12 pytest tests passing against **mocked** fixtures shaped like Traccar's openapi.yaml
-- ✅ Analytics engine: avg speed, utilisation, fuel efficiency/cost per km, fuel provenance, anomaly gating, explainable driver score, route adherence
-- ✅ All backend modules byte-compile
+Legend: ✅ working · 🟡 partly done, or not fully checked · ⬜ not started
 
-## Written but NOT run (dependencies could not be installed in the authoring sandbox)
-- 🟡 FastAPI app: login (Argon2, throttle, refresh rotation), tenant/RBAC dependencies, vehicles CRUD, live fleet, fuel records/summary, audit log
-- 🟡 SQLAlchemy models (orgs, users, memberships, plans, subscriptions, vehicles, drivers, fuel, alerts, audit, refresh tokens)
-- 🟡 Tenant-isolation / RBAC / rate-limit integration tests (`backend/tests/integration`)
-- 🟡 Traccar REST client (httpx), Dockerfiles
-- 🟡 Docker Compose: Traccar 6 on Postgres (own database, created by `deploy/postgres/traccar-db-init.sh`, tested against Postgres 16), Teltonika port 5027 TCP/UDP, admin site local-only. Both compose files validate with `docker compose config`; no container has been started yet
-- 🟡 Production override `deploy/docker-compose.prod.yml` + Caddy HTTPS; runbook in `docs/DEPLOY.md`. Not yet run on a server
-- 🟡 `backend/scripts/add_tracker.py`: Traccar calls tested against a fake Traccar server; the database half not yet run (no SQLAlchemy in the authoring sandbox)
-- ⬜ First real Teltonika (FMC150/FMC650/FMC920) connection, see `docs/TRACKERS.md`
-- 🟡 Next.js: landing (with in-browser demo map), login, live map dashboard. Type-checked against real React/MapLibre types and rendered in a headless browser with a mocked API; `next build` not yet run
+## Tests
 
-## Records / admin data entry (added 2026-12-15)
-- ✅ API: drivers CRUD, vehicle edit, driver-to-vehicle assignment with history (one vehicle per driver), fuel log list/edit/delete, maintenance log (workshop status syncs the vehicle), other expenses. Tenant-scoped, role-checked (viewer read-only; tracker changes admin-only), audited. 10 integration tests in `backend/tests/integration/test_records.py`
-- ✅ UI: `/dashboard/records` with Vehicles, Drivers, Fuel, Maintenance and Expenses tabs. Typechecked and exercised in the browser against the demo data
-- ✅ Drivers, Maintenance and Fuel pages, sidebar badges, search and the live map's driver name now read these records. Fuel idle exposure stays sample (needs tracker ignition data)
-- ✅ Overview and Reports read records too: KPIs, a needs-attention list (overdue services, expired or expiring licences and insurance, silent trackers), spend by month and category per currency, CSV export. The header bell counts urgent items. Analytics and Routes still use `demoOps` (need trip data and telematics events)
-- ✅ Trips: plan, start, mark arrived (time, odometer, delivered/failed drops), cancel, or log past trips (Records → Trips and the Routes page). Routes shows the day's board and 30-day on-time trend; Analytics shows weekly on-time, delivery success, vehicles in use and cost per km, plus on-time by driver and distance by vehicle. Demo seed adds 12 weeks of trips
-- ⬜ Idle time, harsh driving and speeding need tracker events (Traccar) and are not shown yet
-- ✅ Team page and user invitations: admins invite staff with a one-time link (7 days), change roles and remove members; the invitee sets a password or joins with an existing account
-- ⬜ Email delivery for invitations (links are copied and sent by hand for now)
-- ⬜ Switching organisation for people who belong to more than one (login uses their first membership)
-- ⬜ Trip/route scheduling, receipt uploads
+- ✅ Backend: 310 tests pass (rules and calculations, routes, permissions, background jobs). Run them with
+  `python -m pytest tests` in `backend`
+- ✅ Frontend: type checking passes (`npm run typecheck`)
+- ⬜ Frontend: no automated component or browser tests
+
+## Working
+
+**Platform**
+- ✅ Live on one server with Docker Compose, HTTPS through Caddy, and daily database backups that are also copied to a PC
+- ✅ A real Teltonika FMC920 reports through Traccar to the live map
+- ✅ Sign-in with rotating refresh tokens, a limit on failed attempts, and a forced change of temporary passwords
+- ✅ Separate client accounts, three staff roles and an audit log
+- ✅ Admin area: clients, trackers, Intrafleet admins and "View as client"
+- ✅ Team page: one-time invitation links, emailed and shown to copy
+
+**Tracking**
+- ✅ Live map with trails, follow mode, filter and search; road and area names for Zimbabwe; last road while parked
+- ✅ Replay of recorded drives
+- ✅ Distance, driving time, top and average speed per vehicle and driver, over any period
+- ✅ Alerts for speeding, leaving or returning to a zone, and towns entered while outside every zone: Alerts page, bell,
+  pop-up and email
+
+**Records**
+- ✅ Vehicles, zones, drivers and their assignment history, fuel, maintenance, expenses
+- ✅ Trips: plan, start, arrive, cancel, or log past ones
+- ✅ Overview, Routes, Drivers, Maintenance, Reports (CSV and print) and Analytics, worked out from these records
+- ✅ Light and dark theme, phone layout
+
+## Partly done
+
+- 🟡 Fuel page: refuels and efficiency are real, but idle time is still sample data, labelled as such
+- 🟡 Town alerts: tested on a copy of the app; none has been seen on the live site yet
+- 🟡 Password reset: only by running `backend/scripts/reset_password.py`; there is no "forgot password" link
+- 🟡 FMC150 and FMC650 trackers: the setup is documented but not tried with a real one
+
+## Written but not connected
+
+- 🟡 Driver score, fuel anomaly, utilisation and route adherence formulas (`backend/app/analytics/engine.py`): tested,
+  but no page uses them
+- 🟡 Tables for plans and subscriptions, and columns for two-step sign-in, receipt files and assigning alerts: nothing
+  uses them
+- 🟡 Libraries that are installed but unused: Alembic, Celery, Redis, slowapi, openpyxl, reportlab and websockets in the
+  backend; zustand, echarts, motion and clsx in the frontend
 
 ## Not started
-- ⬜ Alembic migration (needs `alembic revision --autogenerate` against real Postgres), password reset, MFA, email
-- ⬜ Traccar WebSocket relay + reconnect (path/envelope unverified), Celery sync jobs
-- 🟡 Live map (MapLibre): polls `/fleet/live` every `NEXT_PUBLIC_LIVE_INTERVAL_MS` (default 5000), glides markers between fixes, session trails, follow mode, status filter, search. Base map: Carto Dark Matter, override with `NEXT_PUBLIC_MAP_STYLE`; falls back to a plain background if tiles fail
-- ⬜ Route playback, trips/stops UI, push updates (SSE/WebSocket instead of polling)
-- ⬜ Fuel UI, drivers, maintenance, geofences, alerts engine, reports (CSV/XLSX/PDF)
-- ⬜ Super-admin portal, plans/billing, payment abstraction, Nginx/HTTPS config
-- ⬜ Remaining marketing pages, dark-mode toggle, component/E2E tests, docs (ANALYTICS.md, deployment, backup)
 
-## Open verification items
-1. Confirm `/api/socket` path and message shape against the installed Traccar version.
-2. Confirm `engineHours` unit before exposing it.
-3. Run `alembic revision --autogenerate` and review the migration.
-4. Pin dependency versions after a clean install (`^`/`>=` ranges are placeholders; compatibility not checked).
+- ⬜ Real idle time and harsh-driving events from trackers
+- ⬜ Push updates instead of polling
+- ⬜ A separate worker, needed before running more than one backend process
+- ⬜ A database migration tool. `app.init_db` adds tables and columns, but can't change or remove them
+- ⬜ Two-step sign-in, receipt uploads, plans and billing
+- ⬜ Switching between clients for someone who belongs to more than one (sign-in opens the first)
+- ⬜ XLSX and PDF reports
+
+## To check
+
+1. The `/api/socket` path and message shape against the installed Traccar, before building push updates.
+2. The unit of `engineHours`, before showing it.
+3. Backend library versions: `requirements.txt` gives minimums (`>=`), so a rebuild can bring in newer ones. The frontend
+   is fixed by `package-lock.json`.

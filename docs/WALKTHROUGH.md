@@ -3,7 +3,11 @@
 A tour of the operations console, page by page. The screenshots were taken on 17 December 2026 from a freshly
 seeded demo organisation ("Demo Co (demo data)"): 8 vehicles and 6 drivers around Harare, about 12 weeks of
 trips, a month of refuels and a service history. Everything in them is fictional. Vehicle positions on the
-map are simulated (demo mode); every other figure is worked out from the records in the database.
+map are simulated (demo mode). Every other figure is worked out from the records in the database, except idle time on
+the Fuel page, which is sample data.
+
+The text was updated on 24 December 2026. Pages added since the screenshots were taken are described in
+[Newer pages](#12-newer-pages), and the menu in the pictures doesn't show them.
 
 To see the same thing locally, see [Run it yourself](#run-it-yourself) at the end.
 
@@ -20,7 +24,8 @@ To see the same thing locally, see [Run it yourself](#run-it-yourself) at the en
 9. [Analytics](#9-analytics)
 10. [Records](#10-records)
 11. [Team and invitations](#11-team-and-invitations)
-12. [Who can do what](#who-can-do-what)
+12. [Newer pages](#12-newer-pages): alerts, replay, distance and speed, zones, admin area
+13. [Who can do what](#who-can-do-what)
 
 ---
 
@@ -47,7 +52,8 @@ The control desk. From top to bottom:
   something due within 30 days, a vehicle in the workshop or a missing date. Each row links to where it's fixed.
 - **Maintenance** shortlist and **spend this month**, split by category.
 
-The bell in the top bar counts the urgent items and opens the full list on the Reports page.
+The bell in the top bar counts open alerts and lists the latest ones. It also links to the other urgent items, which are
+on the Reports page.
 
 ## 3. Live fleet
 
@@ -55,7 +61,8 @@ The bell in the top bar counts the urgent items and opens the full list on the R
 
 Every vehicle on the map, refreshed every 5 seconds, with a searchable list filtered by state. Each vehicle
 shows its current driver from the assignment records. With real trackers connected (Traccar), positions are
-live; in demo mode they are simulated and the page says so.
+live; in demo mode they are simulated and the page says so. Selecting a vehicle shows the road and area it is in, or the
+last road it drove on while it is parked (Zimbabwe only).
 
 ## 4. Routes and trips
 
@@ -140,9 +147,20 @@ access at once). Admins can't demote or remove themselves.
 
 ![Inviting someone](screenshots/14-invite.png)
 
-**Invite someone** takes an email, an optional name and a role, then shows a one-time link to send by
-WhatsApp, SMS or email. The link lasts 7 days and works once. The person opening it picks a password (or uses
+**Invite someone** takes an email, an optional name and a role, then emails them a one-time link. The link
+is also shown, to copy and send by WhatsApp or SMS. The link lasts 7 days and works once. The person opening it picks a password (or uses
 the one for their existing account) and is signed straight in.
+
+## 12. Newer pages
+
+- **Alerts**: speeding, leaving a zone, coming back, and each town entered while outside every zone. New alerts also show
+  on the bell, as a pop-up while the app is open, and by email to the addresses set for that vehicle.
+- **Replay**: opens on a vehicle's last drive and plays its recorded path on the map. Any earlier day can be picked.
+- **Distance & speed**: distance, driving time, top speed and average speed per vehicle and driver, for today, 1 or 2
+  weeks, a month, all time or chosen dates.
+- **Records → Zones**: circles a vehicle should stay inside. Each vehicle's zones, speed limit and alert emails are set
+  under Records → Vehicles → Alerts.
+- **Admin area**: for Intrafleet admins only. Clients, trackers, other admins, and "View as client".
 
 ## Who can do what
 
@@ -151,8 +169,10 @@ the one for their existing account) and is signed straight in.
 | See every page and report | ✓ | ✓ | ✓ |
 | Plan and run trips, log refuels, maintenance and expenses | | ✓ | ✓ |
 | Add and edit drivers, assign drivers to vehicles | | ✓ | ✓ |
-| Add or remove vehicles, link trackers | | | ✓ |
+| Add or remove vehicles; set speed limits, zones and alert emails | | | ✓ |
 | Invite people, change roles, remove people | | | ✓ |
+
+Linking a tracker to a vehicle is done by Intrafleet admins, in the Admin area.
 
 ## Run it yourself
 
@@ -178,6 +198,5 @@ repository, so real deployments should use their own admin account.
 
 ## Not shown yet
 
-- Idle time, speeding and harsh driving: they need events from the trackers.
-- Invitations are sent by hand (copy the link); no email is sent yet.
+- Real idle time and harsh driving: they need more data from the trackers.
 - People who belong to more than one organisation always sign in to their first one.

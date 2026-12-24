@@ -1,22 +1,23 @@
 # Intrafleet
 
-Multi-tenant fleet management built on top of [Traccar](https://www.traccar.org/). Intrafleet adds organisations, users and roles, a live map, fuel and driver analytics, and an operations dashboard over a Traccar GPS server, so several companies can share one deployment without seeing each other's vehicles.
+Multi-tenant fleet management built on top of [Traccar](https://www.traccar.org/). Intrafleet adds client accounts, users and roles, a live map, alerts, trip and cost records, and an operations dashboard over a Traccar GPS server, so several companies can share one deployment without seeing each other's vehicles.
 
-> **Status: early vertical slice.** Some parts are tested and some are written but not yet run. [DEVELOPMENT_CHECKLIST.md](DEVELOPMENT_CHECKLIST.md) lists exactly what is verified.
+> **Status: live, with a real tracker reporting.** [DEVELOPMENT_CHECKLIST.md](DEVELOPMENT_CHECKLIST.md) lists what works, what is partly done and what is missing.
 
 ## Features
 
-- **Live fleet map**: MapLibre map that polls the API and moves markers smoothly between GPS fixes. It also has trails, follow mode, a status filter and search.
+- **Live fleet map**: MapLibre map that polls the API and moves markers smoothly between GPS fixes. It also has trails, follow mode, a status filter and search. Clicking a vehicle shows its road and area, or the last road it drove on while it is parked (Zimbabwe only).
 - **Distance & speed**: distance, max speed and average speed per vehicle and driver for today, 1 or 2 weeks, a month, all time or chosen dates. Worked out from the recorded positions (`backend/app/usage/`), a day at a time, and credited to whoever was assigned to the vehicle.
 - **Replay**: opens on a vehicle's last drive and plays its recorded path on the map; any earlier day can be picked.
-- **Dashboard**: overview, live, routes, analytics, fuel, drivers, maintenance and reports pages.
+- **Alerts**: speeding, leaving or returning to a zone, and each town entered while outside every zone. Shown in the app and emailed.
+- **Dashboard**: overview, live fleet, replay, distance & speed, alerts, drivers, routes, maintenance, fuel, reports and analytics pages.
 - **Records (data entry)**: admins and fleet managers add and edit vehicles and drivers, assign drivers to vehicles (with history), and log refuels, maintenance jobs and other expenses. Viewers get read-only access.
 - **Trips**: dispatch plans trips, marks them started and arrived (with odometer and delivered/failed drops), or logs past ones. Routes and Analytics are worked out from these trips.
 - **Team and invitations**: company admins invite staff by email address and role. The one-time link is emailed to them, and shown to copy as well. The invitee picks a password (or uses an existing account) and is signed straight in. Admins can change roles and remove people; removal ends access at once.
 - **Multi-tenancy and RBAC**: every request is scoped to the caller's organisation. A request for another tenant's vehicle or device returns 404.
 - **Auth**: Argon2 password hashing, short-lived access tokens, rotating refresh tokens and login throttling.
-- **Analytics engine**: average speed, utilisation, fuel efficiency and cost per km, anomaly gating, an explainable driver score and route adherence.
-- **Honest data**: when inputs are missing, metrics show "Unavailable" instead of zero. Fuel records are tagged `measured`, `estimated` or `purchased`. Demo data is flagged and labelled in the UI.
+- **Analytics**: 12-week trends for on-time arrivals, delivery success, vehicles in use and cost per km, worked out from the trips and costs that were entered.
+- **Honest data**: when inputs are missing, metrics show "Unavailable" instead of zero. Demo data is flagged and labelled in the UI, and so is the one panel still on sample data (idle time on the Fuel page).
 - **Teltonika trackers**: Traccar listens on port 5027 (TCP/UDP). There is a script to register a tracker against an organisation.
 - **Demo mode**: a simulated fleet, so you can try the app without hardware.
 
@@ -26,8 +27,8 @@ A page-by-page tour with screenshots is in [docs/WALKTHROUGH.md](docs/WALKTHROUG
 
 | Layer | Tech |
 | --- | --- |
-| Frontend | Next.js 15 (App Router), React 19, TypeScript, Tailwind, TanStack Query, Zustand, MapLibre GL, ECharts |
-| Backend | FastAPI, SQLAlchemy 2, Pydantic 2, Alembic, PyJWT, Argon2, httpx |
+| Frontend | Next.js 15 (App Router), React 19, TypeScript, Tailwind, TanStack Query, MapLibre GL |
+| Backend | FastAPI, SQLAlchemy 2, Pydantic 2, PyJWT, Argon2, httpx |
 | Data | PostgreSQL 16 (SQLite for local dev) |
 | GPS engine | Traccar 6 |
 | Deployment | Docker Compose, Caddy (HTTPS) |
@@ -112,18 +113,21 @@ This starts Postgres, Traccar, the API (`localhost:8000`) and the website (`loca
 backend/
   app/
     api/          routes and tenant/RBAC dependencies
-    analytics/    metrics engine
+    alerts/       speed, zone and town alerts, and email
     usage/        distance and speed per day, drives to replay
+    roads/        road names, and the last road driven
+    places/       town and district names
     core/         config, security, unit conversion
     traccar/      Traccar REST client and data normalisation
-  scripts/        add_tracker.py, build_demo_routes.py
+    analytics/    formulas (only average speed is used so far)
+  scripts/        run by hand: make an admin, add a tracker, rebuild the map data
   tests/          unit and integration tests
 frontend/
-  src/app/        landing, login and dashboard pages
-  src/components/ map, charts and UI shell
-  src/lib/        API client, demo data, KPI helpers
-deploy/           production compose override, Caddyfile, Traccar DB init
-docs/             ARCHITECTURE.md, DEPLOY.md, TRACKERS.md
+  src/app/        landing, login, dashboard and admin pages
+  src/components/ maps, charts, record forms and UI shell
+  src/lib/        API client, data hooks, calculations, demo data
+deploy/           production compose override, Caddyfile, Traccar DB init, backups
+docs/             the guides listed under Documentation
 ```
 
 ## Configuration
@@ -145,7 +149,8 @@ All settings live in `.env`; see [.env.example](.env.example) for the full list.
 
 Each vehicle can have a speed limit, zones it must stay inside, and up to 10 email addresses (Records → Vehicles →
 Alerts; company admins only). Zones are circles (a centre point and a radius) made under Records → Zones. Two
-readings in a row outside a zone raise a "Left <zone>" alert and email; two back inside raise "Back in <zone>".
+readings in a row outside a zone raise a "Left <zone>" alert and email; two back inside raise "Back in <zone>". While the vehicle is outside all its
+zones, each town it enters raises "Entered <town>".
 Alerts show on the Alerts page, on the header bell, and as a pop-up while the app is open.
 
 Speed: The backend checks the trackers every 30 seconds. Two readings in a row over the limit start a
@@ -170,6 +175,8 @@ cd backend; .venv\Scripts\python -m app.alerts.mailer you@example.com
 
 - [Code roadmap](docs/CODE-ROADMAP.md): how the code works, where the important modules are, what depends on what
 - [Architecture](docs/ARCHITECTURE.md): components, tenancy model, verified Traccar units, data honesty rules
-- [Deployment](docs/DEPLOY.md): single-server production setup
+- [Walkthrough](docs/WALKTHROUGH.md): the screens, page by page
+- [Deployment](docs/DEPLOY.md): single-server production setup, backups and updates
+- [AWS](docs/DEPLOY-AWS.md): the same on AWS Lightsail, step by step
 - [Trackers](docs/TRACKERS.md): connecting Teltonika devices
 - [Development checklist](DEVELOPMENT_CHECKLIST.md): what's done, what's verified, what's next
