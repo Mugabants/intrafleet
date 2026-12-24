@@ -35,9 +35,9 @@ def _tracked(c, h, S, dev=42):
 def test_text_number_is_stored_in_international_form(env):
     c, h, _ = env
     vid = _vehicle(c, h["admin"])
-    r = c.put(f"{API}/vehicles/{vid}/speed-alert", json={"speed_limit_kmh": 60, "sms_number": "078 972 7868"},
+    r = c.put(f"{API}/vehicles/{vid}/speed-alert", json={"speed_limit_kmh": 60, "sms_number": "077 000 0000"},
               headers=h["admin"])
-    assert r.status_code == 200 and r.json()["sms_number"] == "+263789727868"
+    assert r.status_code == 200 and r.json()["sms_number"] == "+263770000000"
     bad = c.put(f"{API}/vehicles/{vid}/speed-alert", json={"speed_limit_kmh": 60, "sms_number": "123"}, headers=h["admin"])
     assert bad.status_code == 422
     cleared = c.put(f"{API}/vehicles/{vid}/speed-alert", json={"speed_limit_kmh": 60, "sms_number": ""}, headers=h["admin"])
@@ -50,12 +50,12 @@ def test_push_sends_settings_to_the_tracker(env, sent):
     z = c.post(f"{API}/zones", json={"name": "Harare", "center_lat": -17.8292, "center_lon": 31.0522, "radius_km": 20},
                headers=h["admin"]).json()["id"]
     c.put(f"{API}/vehicles/{vid}/zones", json={"zone_ids": [z]}, headers=h["admin"])
-    c.put(f"{API}/vehicles/{vid}/speed-alert", json={"speed_limit_kmh": 60, "sms_number": "0789727868"}, headers=h["admin"])
+    c.put(f"{API}/vehicles/{vid}/speed-alert", json={"speed_limit_kmh": 60, "sms_number": "0770000000"}, headers=h["admin"])
     r = c.post(f"{API}/vehicles/{vid}/tracker-sms", headers=h["admin"])
     assert r.status_code == 200 and r.json()["tracker_sms_status"] == "sent"
     data = " ".join(d for _, d in sent["cmds"])
     assert {d for d, _ in sent["cmds"]} == {42}
-    assert "6000:+263789727868" in data and "11104:60" in data and "20105:20000" in data
+    assert "6000:+263770000000" in data and "11104:60" in data and "20105:20000" in data
     assert c.get(f"{API}/vehicles", headers=h["viewer"]).json()[0]["tracker_sms_status"] == "sent"
 
 

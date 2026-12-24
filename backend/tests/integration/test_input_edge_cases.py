@@ -51,7 +51,7 @@ def test_adding_a_removed_registration_brings_the_vehicle_back_with_its_records(
     zone = c.post(f"{API}/zones", json=ZONE, headers=h["admin"]).json()["id"]
     c.put(f"{API}/vehicles/{vid}/zones", json={"zone_ids": [zone]}, headers=h["admin"])
     c.put(f"{API}/vehicles/{vid}/speed-alert", json={"speed_limit_kmh": 60, "alert_emails": ["old@x.io"],
-                                                     "sms_number": "0789727868"}, headers=h["admin"])
+                                                     "sms_number": "0770000000"}, headers=h["admin"])
     c.post(f"{API}/fuel", json={"vehicle_id": vid, "occurred_at": "2026-12-01T08:00:00Z", "litres": 40,
                                 "currency": "USD"}, headers=h["fm"])
     assert c.delete(f"{API}/vehicles/{vid}", headers=h["admin"]).status_code == 204
@@ -182,7 +182,7 @@ def test_long_zone_name_still_reaches_the_tracker(env, monkeypatch):
     name = "Harare Central Distribution Warehouse and Yard, Southerton Industrial Area"
     zid = c.post(f"{API}/zones", json={**ZONE, "name": name}, headers=h["admin"]).json()["id"]
     c.put(f"{API}/vehicles/{vid}/zones", json={"zone_ids": [zid]}, headers=h["admin"])
-    c.put(f"{API}/vehicles/{vid}/speed-alert", json={"speed_limit_kmh": 60, "sms_number": "0789727868"}, headers=h["admin"])
+    c.put(f"{API}/vehicles/{vid}/speed-alert", json={"speed_limit_kmh": 60, "sms_number": "0770000000"}, headers=h["admin"])
     r = c.post(f"{API}/vehicles/{vid}/tracker-sms", headers=h["admin"])
     assert r.status_code == 200 and r.json()["tracker_sms_status"] == "sent"
     assert all(len(x) <= 160 for x in sent) and any(name in x for x in sent)

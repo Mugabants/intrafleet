@@ -30,7 +30,7 @@ def normalise_phone(raw: str) -> str:
     elif re.fullmatch(r"263\d{9}", digits):
         digits = "+" + digits
     if not re.fullmatch(r"\+\d{8,15}", digits):
-        raise ValueError("Enter a phone number such as 0789 727 868 or +263 789 727 868")
+        raise ValueError("Enter a phone number such as 0770 000 000 or +263 770 000 000")
     return digits
 
 
