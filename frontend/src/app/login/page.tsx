@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { Lockup } from "@/components/Logo";
+import { PasswordField } from "@/components/PasswordField";
 import { homePath, login, restoreSession } from "@/lib/api";
 
 export default function LoginPage() {
@@ -74,16 +75,7 @@ export default function LoginPage() {
                 className="mt-1.5 h-11 w-full rounded-md border border-ops-line bg-ops-panel px-3 text-[15px] font-normal text-ops-ink focus:border-ops-blue"
               />
             </label>
-            <label className="block text-[13px] font-semibold text-ops-ink2">
-              Password
-              <input
-                name="password"
-                type="password"
-                required
-                autoComplete="current-password"
-                className="mt-1.5 h-11 w-full rounded-md border border-ops-line bg-ops-panel px-3 text-[15px] font-normal text-ops-ink focus:border-ops-blue"
-              />
-            </label>
+            <PasswordField label="Password" name="password" required autoComplete="current-password" />
           </div>
           {error && (
             <p role="alert" className="mt-4 rounded-md border border-ops-coral/30 bg-ops-coralsoft px-3 py-2 text-[13px] text-ops-coral">

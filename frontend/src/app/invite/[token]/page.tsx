@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { Lockup } from "@/components/Logo";
+import { PasswordField } from "@/components/PasswordField";
 import { api, homePath, setToken } from "@/lib/api";
 
 type InviteInfo = { organization: string | null; email: string; full_name: string | null; role: string; account_exists: boolean };
@@ -90,10 +91,7 @@ export default function InvitePage() {
                   <p className="rounded-md bg-ops-bluesoft px-3 py-2 text-[13px] text-ops-ink2">
                     You already have an Intrafleet account. Enter its password to join.
                   </p>
-                  <label className="block text-[13px] font-semibold text-ops-ink2">
-                    Password
-                    <input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} className={input} />
-                  </label>
+                  <PasswordField label="Password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
                 </>
               ) : (
                 <>
@@ -101,15 +99,14 @@ export default function InvitePage() {
                     Your name
                     <input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={160} className={input} />
                   </label>
-                  <label className="block text-[13px] font-semibold text-ops-ink2">
-                    Choose a password
-                    <input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} className={input} />
-                    <span className="mt-1 block text-[12px] font-normal text-ops-muted">At least {MIN} characters.</span>
-                  </label>
-                  <label className="block text-[13px] font-semibold text-ops-ink2">
-                    Repeat password
-                    <input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} className={input} />
-                  </label>
+                  <PasswordField
+                    label="Choose a password"
+                    note={`At least ${MIN} characters.`}
+                    autoComplete="new-password"
+                    value={pw}
+                    onChange={(e) => setPw(e.target.value)}
+                  />
+                  <PasswordField label="Repeat password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
                 </>
               )}
             </div>
