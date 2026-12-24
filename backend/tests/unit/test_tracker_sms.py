@@ -16,8 +16,8 @@ def params(cmds):
     return out
 
 
-@pytest.mark.parametrize("raw,want", [("0789727868", "+263789727868"), ("078 972 7868", "+263789727868"),
-                                      ("+263 78 972 7868", "+263789727868"), ("263789727868", "+263789727868"),
+@pytest.mark.parametrize("raw,want", [("0770000000", "+263770000000"), ("077 000 0000", "+263770000000"),
+                                      ("+263 77 000 0000", "+263770000000"), ("263770000000", "+263770000000"),
                                       ("+27821234567", "+27821234567")])
 def test_normalise_phone(raw, want):
     assert normalise_phone(raw) == want
@@ -30,8 +30,8 @@ def test_normalise_phone_rejects(bad):
 
 
 def test_speed_and_zone_text_the_number():
-    p = params(tracker_commands("AEH 2879", 60, HARARE, "+263789727868"))
-    assert p[6000] == "+263789727868"                       # predefined number slot 1
+    p = params(tracker_commands("AEH 2879", 60, HARARE, "+263770000000"))
+    assert p[6000] == "+263770000000"                       # predefined number slot 1
     assert (p[11100], p[11104], p[7032]) == ("2", "60", "1")  # overspeeding on, 60 km/h, SMS to slot 1
     assert "AEH 2879" in p[8032] and "60" in p[8032]
     assert (p[20100], p[20101], p[20104], p[20105]) == ("2", "1", "0", "20000")  # zone 1: on, on exit, circle, metres
@@ -50,7 +50,7 @@ def test_no_number_turns_texts_off_but_keeps_nothing_else():
 
 
 def test_text_cannot_break_the_command():
-    p = params(tracker_commands("A;B:C", 60, TrackerZone("Zone;1:x", -17.8, 31.0, 5), "+263789727868"))
+    p = params(tracker_commands("A;B:C", 60, TrackerZone("Zone;1:x", -17.8, 31.0, 5), "+263770000000"))
     assert ";" not in p[8032] + p[8025] and ":" not in p[8032] + p[8025]
 
 

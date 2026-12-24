@@ -133,7 +133,7 @@ function AlertSheet({ v, onClose }: { v: VehicleRec; onClose: () => void }) {
     if (list.length > 10) return setProblem("Up to 10 email addresses per vehicle.");
     const bad = list.find((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
     if (bad) return setProblem(`"${bad}" doesn't look like an email address.`);
-    if (sms.trim() && !/^\+?[\d\s\-()]{9,18}$/.test(sms.trim())) return setProblem("Enter the text number like 0789 727 868.");
+    if (sms.trim() && !/^\+?[\d\s\-()]{9,18}$/.test(sms.trim())) return setProblem("Enter the text number like 0770 000 000.");
     setProblem(null);
     const tracked = v.traccar_device_id != null;
     saveSpeed.mutate(
@@ -182,7 +182,7 @@ function AlertSheet({ v, onClose }: { v: VehicleRec; onClose: () => void }) {
         type="tel"
         value={sms}
         onChange={setSms}
-        placeholder="0789 727 868"
+        placeholder="0770 000 000"
         hint={
           v.traccar_device_id != null
             ? "One number. The tracker texts it from its own SIM when the vehicle goes over the limit or leaves its first zone (uses the tracker SIM's airtime)."
