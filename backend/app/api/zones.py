@@ -13,7 +13,7 @@ from app.api.deps import Principal, audit, tenant
 from app.api.records import _owned
 from app.core.text import required_text
 from app.db import get_db
-from app.models import Role, Vehicle, VehicleZone, Zone, ZoneWatch
+from app.models import Role, TownWatch, Vehicle, VehicleZone, Zone, ZoneWatch
 
 router = APIRouter()
 
@@ -43,6 +43,11 @@ def _out(db: Session, z: Zone) -> dict:
             "radius_km": z.radius_km, "vehicle_count": count}
 
 
+def _forget_towns(db: Session, z: Zone) -> None:
+    """Which towns its vehicles are in counts from outside their zones, so it starts afresh when a zone changes."""
+    db.execute(delete(TownWatch).where(TownWatch.vehicle_id.in_(select(VehicleZone.vehicle_id).where(VehicleZone.zone_id == z.id))))
+
+
 @router.get("/zones", tags=["zones"])
 def list_zones(p: Principal = Depends(tenant()), db: Session = Depends(get_db)):
     zones = db.scalars(select(Zone).where(Zone.organization_id == p.org_id, Zone.deleted_at.is_(None))
@@ -70,6 +75,7 @@ def edit_zone(zone_id: uuid.UUID, body: ZonePatch, p: Principal = Depends(tenant
     if changes.keys() - {"name"}:
         # the circle moved: inside/outside must be worked out afresh, from now
         db.execute(delete(ZoneWatch).where(ZoneWatch.zone_id == z.id))
+        _forget_towns(db, z)
     audit(db, p, "zone_edit", "zone", str(z.id), changes)
     db.commit()
     return _out(db, z)
@@ -79,6 +85,7 @@ def edit_zone(zone_id: uuid.UUID, body: ZonePatch, p: Principal = Depends(tenant
 def delete_zone(zone_id: uuid.UUID, p: Principal = Depends(tenant(Role.company_admin)), db: Session = Depends(get_db)):
     z = _owned(db, Zone, zone_id, p, "Zone")
     z.deleted_at = datetime.now(timezone.utc)
+    _forget_towns(db, z)
     db.execute(delete(VehicleZone).where(VehicleZone.zone_id == z.id))
     db.execute(delete(ZoneWatch).where(ZoneWatch.zone_id == z.id))
     audit(db, p, "zone_delete", "zone", str(z.id))
@@ -100,6 +107,8 @@ def set_vehicle_zones(vehicle_id: uuid.UUID, body: VehicleZonesIn, p: Principal 
         db.execute(delete(ZoneWatch).where(ZoneWatch.vehicle_id == v.id, ZoneWatch.zone_id == zid))
     for zid in wanted - current:
         db.add(VehicleZone(vehicle_id=v.id, zone_id=zid))
+    if wanted != current:
+        db.execute(delete(TownWatch).where(TownWatch.vehicle_id == v.id))
     audit(db, p, "vehicle_zones", "vehicle", str(v.id), {"zones": len(wanted)})
     db.commit()
     db.refresh(v)

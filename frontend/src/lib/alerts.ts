@@ -11,6 +11,8 @@ export type AlertRow = {
   lon: number | null;
   email_status: "sent" | "not_configured" | "no_recipients" | "failed" | null;
   zone_name: string | null;
+  /** Where it happened, in words: a town, or a district and the nearest town. Zone and town alerts only. */
+  place: string | null;
   started_at: string | null;
   created_at: string;
 };
@@ -19,5 +21,6 @@ export type AlertRow = {
 export function alertHeadline(a: AlertRow): string {
   if (a.kind === "zone_exit") return `Left ${a.zone_name ?? "its zone"}`;
   if (a.kind === "zone_enter") return `Back in ${a.zone_name ?? "its zone"}`;
+  if (a.kind === "town_enter") return `Entered ${a.place ?? "a town"}`;
   return a.top_speed_kmh != null ? `Speeding at ${Math.round(a.top_speed_kmh)} km/h` : "Speeding";
 }

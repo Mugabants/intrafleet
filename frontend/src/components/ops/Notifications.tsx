@@ -87,7 +87,7 @@ export function NotificationBell({ urgent }: { urgent: number }) {
                       {a.registration ?? "Vehicle"} · {alertHeadline(a)}
                       {a.kind === "speeding" && a.limit_kmh != null && <span className="font-normal text-ops-muted"> (limit {Math.round(a.limit_kmh)})</span>}
                     </span>
-                    <span className="block text-[12px] text-ops-muted">{ago(a.started_at ?? a.created_at)}</span>
+                    <span className="block text-[12px] text-ops-muted">{a.kind === "zone_exit" && a.place ? `${a.place} · ` : ""}{ago(a.started_at ?? a.created_at)}</span>
                   </span>
                   <button type="button" onClick={() => seen.mutate(a.id)} disabled={seen.isPending} className="self-start text-[12px] font-semibold text-ops-blue hover:underline">
                     Mark seen
@@ -148,7 +148,7 @@ export function AlertToasts() {
             <span className="block text-[13.5px] font-semibold text-ops-ink">
               {a.registration ?? "Vehicle"}: {alertHeadline(a)}
             </span>
-            <span className="block text-[12.5px] text-ops-muted">{a.kind === "speeding" && a.limit_kmh != null ? `Limit ${Math.round(a.limit_kmh)} km/h · ` : ""}just now</span>
+            <span className="block text-[12.5px] text-ops-muted">{a.kind === "speeding" && a.limit_kmh != null ? `Limit ${Math.round(a.limit_kmh)} km/h · ` : a.kind === "zone_exit" && a.place ? `${a.place} · ` : ""}just now</span>
             <Link href="/dashboard/alerts" className="mt-1 inline-block text-[12.5px] font-semibold text-ops-blue hover:underline">View alerts</Link>
           </span>
           <button type="button" aria-label="Dismiss" onClick={() => setToasts((t) => t.filter((x) => x.id !== a.id))} className="self-start text-ops-muted hover:text-ops-ink">

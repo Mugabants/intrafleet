@@ -105,8 +105,8 @@ async def check_once(db: Session, client: TraccarClient, now: datetime, send=sen
         try:
             created += await _check_vehicle(db, client, v, now, send)
         except Exception:  # one vehicle's bad data must not stop the checks for every vehicle after it
+            db.rollback()  # first: after a failed save, not even the registration can be read
             log.exception("Speed check failed for %s", v.registration)
-            db.rollback()
 
     zoned = db.scalars(select(Vehicle).where(Vehicle.deleted_at.is_(None), Vehicle.traccar_device_id.is_not(None),
                                              Vehicle.id.in_(select(VehicleZone.vehicle_id)))).all()
@@ -115,8 +115,8 @@ async def check_once(db: Session, client: TraccarClient, now: datetime, send=sen
             created += await check_vehicle_zones(db, client, v, now, send, first_look_back=FIRST_LOOK_BACK,
                                                  max_look_back=MAX_LOOK_BACK, utc=_utc)
         except Exception:  # same rule: one vehicle's bad data must not stop the others
+            db.rollback()  # first: after a failed save, not even the registration can be read
             log.exception("Zone check failed for %s", v.registration)
-            db.rollback()
     return created
 
 

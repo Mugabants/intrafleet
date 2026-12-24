@@ -192,6 +192,7 @@ class Alert(UUIDPk, Stamped, Base):
     lon: Mapped[float | None] = mapped_column(Float, nullable=True)
     email_status: Mapped[str | None] = mapped_column(String(20), nullable=True)  # sent|not_configured|no_recipients|failed
     zone_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("zones.id"), nullable=True)  # zone alerts only
+    place: Mapped[str | None] = mapped_column(String(160), nullable=True)  # zone and town alerts: where it was, in words
 
 
 class SpeedWatch(Base):
@@ -230,6 +231,17 @@ class ZoneWatch(Base):
     inside: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     pending: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     streak: Mapped[int] = mapped_column(Integer, default=0)
+    checked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TownWatch(Base):
+    """Which town a vehicle outside its zones was last in (see app.alerts.towns), so no town is told twice."""
+    __tablename__ = "town_watch"
+    vehicle_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("vehicles.id"), primary_key=True)
+    current: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    pending: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    streak: Mapped[int] = mapped_column(Integer, default=0)
+    seen: Mapped[dict] = mapped_column(JSON, default=dict)  # town: when it was last there
     checked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 

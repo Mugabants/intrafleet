@@ -39,8 +39,8 @@ export default function AlertsPage() {
     <div className="space-y-5 p-4 sm:p-6">
       <PageHeader
         eyebrow="Alerts"
-        title="Speed and zone alerts"
-        sub={<>Raised when a vehicle stays over its speed limit, or leaves or comes back into one of its zones. Set limits, zones and who gets emailed under <Link className="text-ops-blue hover:underline" href="/dashboard/records">Records → Vehicles</Link>.</>}
+        title="Speed, zone and town alerts"
+        sub={<>Raised when a vehicle stays over its speed limit, or leaves or comes back into one of its zones. While it is outside them, each town it enters is listed too. Set limits, zones and who gets emailed under <Link className="text-ops-blue hover:underline" href="/dashboard/records">Records → Vehicles</Link>.</>}
         actions={<Segmented label="Which alerts" value={view} options={VIEWS} onChange={setView} />}
       />
       <Panel flush title={view === "Open" ? `${rows.length} open alert${rows.length === 1 ? "" : "s"}` : `Latest ${rows.length} alerts`}>
@@ -66,6 +66,8 @@ export default function AlertsPage() {
                       <Pill tone="bad">Left {a.zone_name ?? "zone"}</Pill>
                     ) : a.kind === "zone_enter" ? (
                       <Pill tone="good">Back in {a.zone_name ?? "zone"}</Pill>
+                    ) : a.kind === "town_enter" ? (
+                      <Pill tone="info">Entered {a.place ?? "a town"}</Pill>
                     ) : a.top_speed_kmh != null ? (
                       <Pill tone="bad">{Math.round(a.top_speed_kmh)} km/h</Pill>
                     ) : "—"}
@@ -74,7 +76,7 @@ export default function AlertsPage() {
                   <Td wrap>
                     {a.lat != null && a.lon != null ? (
                       <a className="text-ops-blue hover:underline" target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${a.lat}&mlon=${a.lon}#map=16/${a.lat}/${a.lon}`}>
-                        {a.lat.toFixed(5)}, {a.lon.toFixed(5)}
+                        {a.place ?? `${a.lat.toFixed(5)}, ${a.lon.toFixed(5)}`}
                       </a>
                     ) : "—"}
                   </Td>

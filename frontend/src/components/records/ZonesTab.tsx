@@ -31,7 +31,7 @@ function ZoneSheet({ editing, onClose }: { editing: ZoneRec | "new"; onClose: ()
     <Sheet
       open
       title={z ? `Edit zone · ${z.name}` : "Add zone"}
-      sub="A zone is a circle: a centre point and how far out it reaches. Vehicles set to stay inside it raise an alert when they leave, and again when they come back."
+      sub="A zone is a circle: a centre point and how far out it reaches. Vehicles set to stay inside it raise an alert when they leave, at each town they enter while outside it, and again when they come back."
       onClose={onClose}
       onSubmit={submit}
       submitLabel={z ? "Save zone" : "Add zone"}

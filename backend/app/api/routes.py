@@ -20,6 +20,7 @@ from app.core.text import Litres, Money, OdometerKm, PricePerLitre, Registration
 from app.db import get_db
 from app.models import (FuelSource, FuelTransaction, Membership, Organization, RefreshToken, Role, User, Vehicle,
                         VehicleRoad)
+from app.places.lookup import load_places
 from app.roads.last_road import road_text
 from app.roads.lookup import load_roads
 from app.roads.runner import last_road
@@ -347,7 +348,8 @@ async def fleet_live(p: Principal = Depends(tenant()), db: Session = Depends(get
             "last_device_update": last_update.isoformat() if last_update else None,
             "lat": pos.lat if pos else None, "lon": pos.lon if pos else None,
             # Traccar fills `address` only when reverse geocoding is enabled on the server; it is passed on as-is.
-            "road": _road(v, pos, state, saved.get(v.id)), "address": pos.address if pos else None,
+            "road": _road(v, pos, state, saved.get(v.id)),
+            "area": load_places().text(pos.lat, pos.lon) if pos else None, "address": pos.address if pos else None,
             "speed_kmh": speed, "course": pos.course if pos else None,
             "ignition": pos.ignition if pos else None,  # None = not reported by device
             "battery_level": pos.battery_level if pos else None,
