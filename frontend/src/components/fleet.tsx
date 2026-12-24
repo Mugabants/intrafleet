@@ -3,10 +3,13 @@ import Link from "next/link";
 import type { LiveVehicle, VehicleStatus } from "@/lib/api";
 import { STATUS_COLOR, STATUS_LABEL, UNAVAILABLE, ago, compass, kmh } from "@/lib/format";
 
-/** Road name if known, else Traccar's address, else Unavailable. Never guessed from coordinates. */
+/** Road name if known, else Traccar's address, else Unavailable. */
 export function roadText(v: LiveVehicle): string {
   return v.road ?? v.address ?? UNAVAILABLE;
 }
+
+/** Standing vehicles keep the road they last drove on, which may not be the one nearest to where they stand. */
+export const onRoadNow = (v: LiveVehicle) => v.status === "moving" || v.status === "idling";
 
 export function StatusDot({ status, className = "" }: { status: VehicleStatus; className?: string }) {
   return (
@@ -152,7 +155,7 @@ export function VehicleDetail({
             </span>
           }
         />
-        <Row k={v.road || !v.address ? "Road" : "Address"} mono={false} v={<span className="block max-w-[11rem] truncate" title={roadText(v)}>{roadText(v)}</span>} />
+        <Row k={v.road ? (onRoadNow(v) ? "Road" : "Last road") : v.address ? "Address" : "Road"} mono={false} v={<span className="block max-w-[11rem] break-words">{roadText(v)}</span>} />
         {driver !== undefined && <Row k="Driver" mono={false} v={driver ?? "Unassigned"} />}
         <Row k="Speed" v={v.speed_kmh === null ? UNAVAILABLE : kmh(v.speed_kmh)} />
         <Row k="Heading" v={compass(v.course)} />
@@ -224,10 +227,10 @@ export function VehicleSheet({
           ×
         </button>
       </div>
-      <p className="mt-1 truncate pl-5 text-xs text-ops-muted">
+      <p className="mt-1 pl-5 text-xs text-ops-muted">
         {v.road ? (
           <>
-            On <span className="text-ops-ink">{v.road}</span>
+            {onRoadNow(v) ? "On" : "Last road:"} <span className="text-ops-ink">{v.road}</span>
           </>
         ) : v.address ? (
           <span className="text-ops-ink">{v.address}</span>

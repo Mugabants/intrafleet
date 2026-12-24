@@ -18,7 +18,11 @@ from app.core.security import (create_access_token, hash_refresh, hash_password,
 from app.core.config import get_settings
 from app.core.text import Litres, Money, OdometerKm, PricePerLitre, Registration
 from app.db import get_db
-from app.models import (FuelSource, FuelTransaction, Membership, Organization, RefreshToken, Role, User, Vehicle)
+from app.models import (FuelSource, FuelTransaction, Membership, Organization, RefreshToken, Role, User, Vehicle,
+                        VehicleRoad)
+from app.roads.last_road import road_text
+from app.roads.lookup import load_roads
+from app.roads.runner import last_road
 from app.traccar.client import TraccarClient, TraccarError
 from app.traccar.normalise import (TRAVEL_WINDOW, NormPosition, classify_status, needs_travel_check,
                                    normalise_position, parse_ts, trail_points, travelled_m)
@@ -284,6 +288,19 @@ async def _recent_travel(client: TraccarClient, pos: NormPosition, since: dateti
     return travelled_m(pos, [x for x in map(normalise_position, rows) if x])
 
 
+def _road(v: Vehicle, pos: NormPosition | None, state: str, row: VehicleRoad | None) -> str | None:
+    """While moving, the road it is on. Otherwise the last one it drove on (see app.roads)."""
+    if pos is None:
+        return None
+    roads = load_roads()
+    if state == "moving":
+        m = roads.match(pos.lat, pos.lon, pos.course)
+        if m is not None and m.name and m.along:  # not a street it is only crossing
+            return m.name
+    text = road_text(last_road(row, v), pos.lat, pos.lon, roads)
+    return text or ("Unnamed road" if state == "moving" and roads.covers(pos.lat, pos.lon) else None)
+
+
 @router.get("/fleet/live", tags=["fleet"])
 async def fleet_live(p: Principal = Depends(tenant()), db: Session = Depends(get_db)):
     """Live status ONLY for this org's vehicles. Device ids come from our DB, never from the request."""
@@ -310,6 +327,7 @@ async def fleet_live(p: Principal = Depends(tenant()), db: Session = Depends(get
         raise HTTPException(502, str(e))
     finally:
         await client.aclose()
+    saved = {r.vehicle_id: r for r in db.scalars(select(VehicleRoad).where(VehicleRoad.vehicle_id.in_([v.id for v in vehicles])))}
     out = []
     for v in vehicles:
         d, pos = devices.get(v.traccar_device_id), positions.get(v.traccar_device_id)
@@ -328,9 +346,8 @@ async def fleet_live(p: Principal = Depends(tenant()), db: Session = Depends(get
             "connectivity": (d or {}).get("status", "unknown"),  # from Traccar status, not fix time
             "last_device_update": last_update.isoformat() if last_update else None,
             "lat": pos.lat if pos else None, "lon": pos.lon if pos else None,
-            # Traccar fills `address` only when reverse geocoding is enabled on the server. We pass it on
-            # as-is rather than guessing a road name from coordinates.
-            "road": None, "address": pos.address if pos else None,
+            # Traccar fills `address` only when reverse geocoding is enabled on the server; it is passed on as-is.
+            "road": _road(v, pos, state, saved.get(v.id)), "address": pos.address if pos else None,
             "speed_kmh": speed, "course": pos.course if pos else None,
             "ignition": pos.ignition if pos else None,  # None = not reported by device
             "battery_level": pos.battery_level if pos else None,

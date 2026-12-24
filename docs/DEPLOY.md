@@ -177,6 +177,15 @@ dc up -d --build
 
 Traccar is pinned to major version 6 (`traccar/traccar:6`). Read Traccar's release notes before moving to a new major version.
 
+## Road names
+
+Clicking a vehicle shows the road it is on, or while it is parked the last road it drove on. The names come from a
+map file that ships with the backend (`backend/app/roads/roads.bin.gz`), so no vehicle position is sent to anyone. It
+covers Zimbabwe only; elsewhere the road says "Unavailable". To pick up newly named roads, rebuild the file on a PC as
+described at the top of `backend/scripts/build_roads.py`, commit it and update the server.
+
+Map data © OpenStreetMap contributors, available under the Open Database Licence (openstreetmap.org/copyright).
+
 ## Moving from your PC
 
 Re-register the trackers with `add_tracker.py` on the server and change their server address to

@@ -13,7 +13,7 @@ export type LiveVehicle = {
   last_device_update: string | null;
   lat: number | null;
   lon: number | null;
-  /** Road the vehicle is on, when known (demo routes carry OSM road names). */
+  /** Road the vehicle is on, or while it stands still the last one it drove on. Null where the map has none. */
   road?: string | null;
   /** Traccar reverse-geocoded address; only present when geocoding is enabled on the Traccar server. */
   address?: string | null;
