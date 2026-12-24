@@ -101,3 +101,89 @@ def test_unassigned_or_deleted_zone_is_not_checked(db):
 def test_old_history_is_not_alerted(db):
     old = [raw(NOW - timedelta(minutes=30), OUT), raw(NOW - timedelta(minutes=29), OUT)]
     assert run(db, old) == 0
+
+
+# --- the towns it enters after leaving its zone (real map) ---
+
+NORTON, CHEGUTU, BUSH = (-17.8833, 30.70), (-18.1302, 30.1407), (-17.82328, 30.86204)
+
+
+def trip(*legs, start=80, step=10):
+    """Two readings at each place, `step` seconds apart."""
+    return [raw(secs(start - step * i), where) for i, where in enumerate(w for leg in legs for w in (leg, leg))]
+
+
+def alerts(db):
+    return [(a.kind, a.place) for a in db.scalars(select(Alert).order_by(Alert.started_at))]
+
+
+def test_the_alert_for_leaving_says_where_it_is_heading(db):
+    out = Outbox()
+    run(db, trip(IN, BUSH), outbox=out)
+    a = db.scalars(select(Alert)).one()
+    assert a.place.startswith("Zvimba district, 19 km from Norton")
+    assert "left Harare at 11:5" in a.description and "in Zvimba district, 19 km from Norton" in a.description
+    assert "-17.8" not in a.description  # words, not coordinates
+
+
+def test_each_town_it_enters_is_told_and_emailed(db):
+    out = Outbox()
+    assert run(db, trip(IN, BUSH, NORTON, CHEGUTU), outbox=out) == 3
+    assert [k for k, _ in alerts(db)] == ["zone_exit", "town_enter", "town_enter"]
+    assert [p for _, p in alerts(db)][1:] == ["Norton", "Chegutu"]
+    a = db.scalars(select(Alert).where(Alert.place == "Norton")).one()
+    assert (a.severity, a.status, a.email_status) == ("info", "open", "sent") and a.lat == NORTON[0]
+    assert "AEH 2879 (Test car 1) entered Norton at" in a.description
+    assert [s for _, s, _ in out.sent] == ["AEH 2879 left Harare", "AEH 2879 entered Norton", "AEH 2879 entered Chegutu"]
+
+
+def test_nothing_is_told_about_towns_inside_its_own_zone(db):
+    assert run(db, trip(IN, (-17.888, 31.157), IN)) == 0  # Epworth is within the Harare zone
+
+
+def test_straight_from_the_zone_into_a_town_is_one_alert(db):
+    run(db, trip(IN, NORTON))
+    assert alerts(db) == [("zone_exit", "Norton")]
+    assert "left Harare" in db.scalars(select(Alert)).one().description
+
+
+def test_a_town_is_not_repeated_by_the_next_pass(db):
+    rows = trip(IN, BUSH, NORTON)
+    run(db, rows)
+    later = [raw(NOW + timedelta(seconds=s), NORTON) for s in (10, 20)]
+    assert run(db, rows + later, now=NOW + timedelta(seconds=30)) == 0
+
+
+def test_already_in_a_town_when_first_checked(db):
+    run(db, trip(NORTON, start=50))
+    assert alerts(db) == [("zone_exit", "Norton")] and "is outside Harare" in db.scalars(select(Alert)).one().description
+
+
+def test_the_part_of_its_home_town_outside_the_zone_is_not_entered(db):
+    db.scalars(select(Zone)).one().radius_km = 3; db.commit()
+    assert run(db, trip(IN, (-17.75, 31.10))) == 1  # Borrowdale: outside this small zone, still Harare
+    assert alerts(db) == [("zone_exit", "Harare (outside the zone)")]
+
+
+def test_outside_the_map_coordinates_are_given(db):
+    run(db, trip(IN, (-26.2, 28.0)))
+    assert "near -26.20000, 28.00000" in db.scalars(select(Alert)).one().description
+
+
+
+def test_a_failed_save_for_one_vehicle_does_not_stop_the_others(db, monkeypatch):
+    import app.alerts.runner as runner
+    first = db.scalars(select(Vehicle)).one()
+    second = Vehicle(organization_id=first.organization_id, registration="BBB 2", traccar_device_id=DEV + 1)
+    db.add(second); db.flush()
+    db.add(VehicleZone(vehicle_id=second.id, zone_id=db.scalars(select(Zone)).one().id)); db.commit()
+    checked = []
+
+    async def check(db, client, v, now, send, **_):
+        checked.append(v.registration)
+        db.add(Alert(kind="zone_exit"))  # the database refuses it: no client, no text
+        db.flush()
+
+    monkeypatch.setattr(runner, "check_vehicle_zones", check)
+    run(db, [])
+    assert sorted(checked) == ["AEH 2879", "BBB 2"]

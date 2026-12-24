@@ -177,12 +177,14 @@ dc up -d --build
 
 Traccar is pinned to major version 6 (`traccar/traccar:6`). Read Traccar's release notes before moving to a new major version.
 
-## Road names
+## Road and town names
 
 Clicking a vehicle shows the road it is on, or while it is parked the last road it drove on. The names come from a
 map file that ships with the backend (`backend/app/roads/roads.bin.gz`), so no vehicle position is sent to anyone. It
-covers Zimbabwe only; elsewhere the road says "Unavailable". To pick up newly named roads, rebuild the file on a PC as
-described at the top of `backend/scripts/build_roads.py`, commit it and update the server.
+covers Zimbabwe only; elsewhere the road says "Unavailable". Towns and districts work the same way
+(`backend/app/places/places.json.gz`): they name the area a vehicle is in, and the towns it enters after leaving its zone.
+To pick up newly named roads and places, rebuild the files on a PC as described at the top of
+`backend/scripts/build_roads.py` and `backend/scripts/build_places.py`, commit them and update the server.
 
 Map data © OpenStreetMap contributors, available under the Open Database Licence (openstreetmap.org/copyright).
 

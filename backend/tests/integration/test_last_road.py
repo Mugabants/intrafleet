@@ -198,3 +198,10 @@ def test_one_row_per_vehicle(env):
         update(S, client)
     with S() as db:
         assert len(db.scalars(select(VehicleRoad)).all()) == 1
+
+
+def test_the_area_is_shown_with_the_vehicle(env, monkeypatch):
+    c, S, h = env[0], env[2], env[1]["admin"]
+    track(S, _vehicle(c, h, "AAA 1"), NOW - timedelta(days=5))
+    assert live(c, h, monkeypatch, FakeTraccar([fix(NOW, -17.8833, 30.70)]))["area"] == "Norton"
+    assert live(c, h, monkeypatch, FakeTraccar([fix(NOW, -26.2, 28.0)]))["area"] is None

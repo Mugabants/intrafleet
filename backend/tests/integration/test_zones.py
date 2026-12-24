@@ -75,3 +75,45 @@ def test_zone_alert_lists_its_zone_name(env):
         db.commit()
     a = c.get(f"{API}/alerts", headers=h["viewer"]).json()[0]
     assert (a["kind"], a["zone_name"]) == ("zone_exit", "Harare")
+
+
+def test_changing_a_vehicles_zones_starts_its_towns_afresh(env):
+    import uuid
+
+    from app.models import TownWatch
+    c, h, S = env
+    vid = _vehicle(c, h["admin"])
+    a, b = (c.post(f"{API}/zones", headers=h["admin"], json={"name": n, "center_lat": -17.8, "center_lon": 31.0, "radius_km": 5}).json()["id"]
+            for n in ("A", "B"))
+
+    def left_over():
+        with S() as db:
+            db.merge(TownWatch(vehicle_id=uuid.UUID(vid), current="Norton", streak=0, seen={}))
+            db.commit()
+
+    def forgotten():
+        with S() as db:
+            return db.get(TownWatch, uuid.UUID(vid)) is None
+
+    put = lambda ids: c.put(f"{API}/vehicles/{vid}/zones", headers=h["admin"], json={"zone_ids": ids})  # noqa: E731
+    left_over()
+    assert put([a]).status_code == 200 and forgotten()
+    left_over()
+    assert put([a]).status_code == 200 and not forgotten()  # saved without a change
+    assert c.patch(f"{API}/zones/{a}", headers=h["admin"], json={"radius_km": 9}).status_code == 200 and forgotten()
+    left_over()
+    assert c.delete(f"{API}/zones/{a}", headers=h["admin"]).status_code == 204 and forgotten()
+
+
+def test_alert_lists_the_place(env):
+    import uuid
+
+    from app.models import Alert, Vehicle
+    c, h, S = env
+    vid = _vehicle(c, h["admin"])
+    with S() as db:
+        org = db.get(Vehicle, uuid.UUID(vid)).organization_id
+        db.add(Alert(organization_id=org, vehicle_id=uuid.UUID(vid), kind="town_enter", severity="info", dedupe_key="t",
+                     description="entered Norton", place="Norton"))
+        db.commit()
+    assert c.get(f"{API}/alerts", headers=h["admin"]).json()[0]["place"] == "Norton"

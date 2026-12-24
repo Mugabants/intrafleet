@@ -15,6 +15,8 @@ export type LiveVehicle = {
   lon: number | null;
   /** Road the vehicle is on, or while it stands still the last one it drove on. Null where the map has none. */
   road?: string | null;
+  /** Town, or district and nearest town. Null outside Zimbabwe. */
+  area?: string | null;
   /** Traccar reverse-geocoded address; only present when geocoding is enabled on the Traccar server. */
   address?: string | null;
   speed_kmh: number | null;

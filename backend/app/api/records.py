@@ -17,7 +17,7 @@ from app.api.deps import Principal, audit, tenant
 from app.core.text import Litres, Money, OdometerKm, PricePerLitre, Registration, required_text
 from app.db import get_db
 from app.models import (Driver, DriverAssignment, Expense, FuelTransaction, MaintenanceRecord, Role, Vehicle,
-                        VehicleZone, ZoneWatch)
+                        VehicleZone, TownWatch, ZoneWatch)
 
 router = APIRouter()
 
@@ -103,7 +103,7 @@ def add_vehicle(db: Session, org_id: uuid.UUID, data: dict) -> tuple[Vehicle, bo
         v.deleted_at, v.status = None, "active"
         # alerts are set up afresh, so nobody from last time gets emails or texts
         v.speed_limit_kmh, v.alert_emails, v.sms_number, v.tracker_sms_status, v.tracker_sms_at = None, [], None, None, None
-        for link in (VehicleZone, ZoneWatch):
+        for link in (VehicleZone, ZoneWatch, TownWatch):
             db.execute(delete(link).where(link.vehicle_id == v.id))
     try:
         db.flush()

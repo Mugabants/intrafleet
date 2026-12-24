@@ -22,7 +22,7 @@ def _out(a: Alert, registration: str | None, zone_name: str | None = None) -> di
     return {"id": str(a.id), "vehicle_id": str(a.vehicle_id) if a.vehicle_id else None, "registration": registration,
             "kind": a.kind, "severity": a.severity, "description": a.description, "status": a.status,
             "top_speed_kmh": a.top_speed_kmh, "limit_kmh": a.limit_kmh, "lat": a.lat, "lon": a.lon,
-            "email_status": a.email_status, "zone_name": zone_name, "started_at": iso(a.started_at), "created_at": iso(a.created_at)}
+            "email_status": a.email_status, "zone_name": zone_name, "place": a.place, "started_at": iso(a.started_at), "created_at": iso(a.created_at)}
 
 
 @router.get("/alerts")

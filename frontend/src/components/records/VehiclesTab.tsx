@@ -153,7 +153,7 @@ function AlertSheet({ v, onClose }: { v: VehicleRec; onClose: () => void }) {
     <Sheet
       open
       title={`Alerts · ${v.registration}`}
-      sub="Alerts appear under Alerts and on the bell. Each address below also gets an email: one per spell of speeding, and one each time the vehicle leaves or comes back into a zone."
+      sub="Alerts appear under Alerts and on the bell. Each address below also gets an email: one per spell of speeding, and one each time the vehicle leaves or comes back into a zone, or enters a town while outside its zones."
       onClose={onClose}
       onSubmit={submit}
       submitLabel="Save alerts"

@@ -17,7 +17,7 @@ COLUMNS = [("vehicles", "tracker_assigned_at", "TIMESTAMPTZ"),
            ("vehicles", "speed_limit_kmh", "FLOAT"), ("vehicles", "alert_emails", "JSON"),
            ("alerts", "started_at", "TIMESTAMPTZ"), ("alerts", "top_speed_kmh", "FLOAT"), ("alerts", "limit_kmh", "FLOAT"),
            ("alerts", "lat", "FLOAT"), ("alerts", "lon", "FLOAT"), ("alerts", "email_status", "VARCHAR(20)"),
-           ("alerts", "zone_id", "UUID"),
+           ("alerts", "zone_id", "UUID"), ("alerts", "place", "VARCHAR(160)"),
            ("vehicles", "sms_number", "VARCHAR(20)"), ("vehicles", "tracker_sms_status", "VARCHAR(20)"),
            ("vehicles", "tracker_sms_at", "TIMESTAMPTZ")]
 

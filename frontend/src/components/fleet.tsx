@@ -156,6 +156,7 @@ export function VehicleDetail({
           }
         />
         <Row k={v.road ? (onRoadNow(v) ? "Road" : "Last road") : v.address ? "Address" : "Road"} mono={false} v={<span className="block max-w-[11rem] break-words">{roadText(v)}</span>} />
+        {v.area && <Row k="Area" mono={false} v={<span className="block max-w-[11rem] break-words">{v.area}</span>} />}
         {driver !== undefined && <Row k="Driver" mono={false} v={driver ?? "Unassigned"} />}
         <Row k="Speed" v={v.speed_kmh === null ? UNAVAILABLE : kmh(v.speed_kmh)} />
         <Row k="Heading" v={compass(v.course)} />
@@ -237,6 +238,7 @@ export function VehicleSheet({
         ) : (
           "Road unavailable"
         )}
+        {v.area && <span className="block">Area: <span className="text-ops-ink">{v.area}</span></span>}
       </p>
       <div className="mt-2 grid grid-cols-4 gap-3">
         {stat("Status", STATUS_LABEL[v.status])}
