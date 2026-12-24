@@ -7,13 +7,13 @@ import { STATUS_COLOR } from "@/lib/format";
 import type { Trails } from "@/lib/useTrails";
 import { LogoMark } from "./Logo";
 
-const STYLES = {
+export const STYLES = {
   dark: process.env.NEXT_PUBLIC_MAP_STYLE || "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
   light: process.env.NEXT_PUBLIC_MAP_STYLE_LIGHT || "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
 };
-const FALLBACK_CENTER: [number, number] = [31.0522, -17.8292]; // Harare, lon/lat
+export const FALLBACK_CENTER: [number, number] = [31.0522, -17.8292]; // Harare, lon/lat
 const LABEL_ZOOM = 12.5;
-const fallbackStyle = (theme: "dark" | "light") => ({
+export const fallbackStyle = (theme: "dark" | "light") => ({
   version: 8 as const,
   sources: {},
   layers: [{ id: "bg", type: "background" as const, paint: { "background-color": theme === "dark" ? "#141413" : "#e8ecf2" } }],
@@ -54,13 +54,19 @@ function lerpAngle(a: number, b: number, f: number) {
   return (a + d * f + 360) % 360;
 }
 
-function makeEl(v: LiveVehicle, onClick: () => void) {
+/** The vehicle marker itself; FleetMap makes it a button, the replay only shows it. */
+export function makeEl() {
   const el = document.createElement("div");
   el.className = "vm";
+  el.innerHTML = '<span class="vm-arrow"></span><span class="vm-dot"></span><span class="vm-label"></span>';
+  return el;
+}
+
+function makeButton(v: LiveVehicle, onClick: () => void) {
+  const el = makeEl();
   el.setAttribute("role", "button");
   el.setAttribute("tabindex", "0");
   el.setAttribute("aria-label", `${v.registration}, ${v.status}`);
-  el.innerHTML = '<span class="vm-arrow"></span><span class="vm-dot"></span><span class="vm-label"></span>';
   el.addEventListener("click", (e) => {
     e.stopPropagation();
     onClick();
@@ -197,7 +203,7 @@ export default function FleetMap({
       let a = anims.current.get(v.vehicle_id);
       if (!a) {
         const id = v.vehicle_id;
-        const el = makeEl(v, () => onSelectRef.current?.(id));
+        const el = makeButton(v, () => onSelectRef.current?.(id));
         const marker = new lib.Marker({ element: el }).setLngLat(to).addTo(map);
         const c = v.course ?? 0;
         a = { marker, el, from: to, to, fromCourse: c, toCourse: c, start: now, cur: to, curCourse: c };

@@ -9,6 +9,7 @@ import { STATUS_LABEL, kmh } from "@/lib/format";
 import type { Kpi } from "@/lib/ops/demoOps";
 import { SOON_DAYS, licenceCompliance, useFleetRecords, type Compliance } from "@/lib/ops/fleetRecords";
 import { useLiveFleet } from "@/lib/ops/useOps";
+import { driveTime, km, useUsage } from "@/lib/usage";
 import { label, money, shortDate, useAssignments, type DriverRec, type FuelRec } from "@/lib/records";
 
 const COMPLIANCE_TONE: Record<Compliance, Tone> = { Compliant: "good", "Expiring soon": "watch", "Non-compliant": "bad", "Not recorded": "neutral" };
@@ -28,6 +29,8 @@ function LicenceLine({ d }: { d: DriverRec }) {
 
 function DriverDetail({ d, vehicleLabel, live, fuel }: { d: DriverRec; vehicleLabel: string | null; live?: { status: string; speed: string; road: string | null }; fuel: FuelRec[] }) {
   const history = useAssignments();
+  const usage = useUsage("?days=30");
+  const driving = usage.data?.drivers.find((x) => x.driver_id === d.id);
   const mine = (history.data ?? []).filter((a) => a.driver_id === d.id).slice(0, 5);
   const c = licenceCompliance(d);
   const checks = [
@@ -78,6 +81,29 @@ function DriverDetail({ d, vehicleLabel, live, fuel }: { d: DriverRec; vehicleLa
           {live.road && live.road !== "Unnamed road" && <> · on {live.road}</>}
         </p>
       )}
+      <div>
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ops-faint">Driving, last 30 days</p>
+          <Link href="/dashboard/usage" className="text-[12px] font-semibold text-ops-blue hover:underline">Other periods</Link>
+        </div>
+        {!driving?.moving_seconds ? (
+          <p className="text-[12.5px] text-ops-muted">{usage.isLoading ? "Loading…" : usage.error ? "Couldn't load the figures." : "No driving recorded while assigned to a vehicle."}</p>
+        ) : (
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-[13px]">
+            {[
+              ["Average speed", kmh(driving.average_speed_kmh)],
+              ["Max speed", kmh(driving.top_speed_kmh)],
+              ["Distance", km(driving.distance_km)],
+              ["Time driving", driveTime(driving.moving_seconds)],
+            ].map(([k, val]) => (
+              <div key={k}>
+                <dt className="text-[11px] text-ops-muted">{k}</dt>
+                <dd className="tnum font-semibold text-ops-ink">{val}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
       <div>
         <div className="mb-2 flex items-center justify-between">
           <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ops-faint">Documents</p>

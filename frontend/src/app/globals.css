@@ -40,6 +40,12 @@ input:focus-visible, button:focus-visible, a:focus-visible, [tabindex]:focus-vis
 .vm[data-selected="true"] .vm-label { border-color: #d3af37; }
 .vm[data-dim="true"] { opacity: 0.25; }
 
+.rp-pin {
+  font: 600 11px/1 var(--font-mono), monospace; padding: 3px 5px; border-radius: 3px; pointer-events: none;
+  color: #ededea; background: rgba(11, 11, 10, 0.85); border: 1px solid #262624;
+}
+.map-light .rp-pin { color: #111827; background: rgba(255, 255, 255, 0.95); border-color: #d5dce6; }
+
 .map-dark .maplibregl-ctrl-attrib { background: rgba(11, 11, 10, 0.7) !important; color: #8f8f8a; font-size: 10px; }
 .map-dark .maplibregl-ctrl-attrib a { color: #8f8f8a !important; }
 .map-dark .maplibregl-ctrl-group { background: #121211 !important; border: 1px solid #262624; box-shadow: none !important; }

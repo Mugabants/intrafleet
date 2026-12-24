@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import type { LiveVehicle, VehicleStatus } from "@/lib/api";
 import { STATUS_COLOR, STATUS_LABEL, UNAVAILABLE, ago, compass, kmh } from "@/lib/format";
 
@@ -171,6 +172,9 @@ export function VehicleDetail({
             className="h-4 w-4 accent-ops-blue"
           />
         </label>
+        <Link href={`/dashboard/replay?v=${v.vehicle_id}`} className="mt-3 flex min-h-[34px] items-center justify-center rounded-md border border-ops-line text-[12.5px] font-semibold text-ops-ink hover:bg-ops-canvas">
+          Replay last drive
+        </Link>
       </footer>
     </section>
   );
@@ -262,6 +266,9 @@ export function VehicleSheet({
           )}
         </dl>
       </details>
+      <Link href={`/dashboard/replay?v=${v.vehicle_id}`} className="mt-1 inline-flex min-h-[36px] items-center text-[12.5px] font-semibold text-ops-blue">
+        Replay last drive
+      </Link>
     </section>
   );
 }

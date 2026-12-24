@@ -43,4 +43,7 @@ export const IconLogout = mk(<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M
 export const IconSun = mk(<><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4" /></>);
 export const IconEdit = mk(<><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="m13.5 6.5 4 4" /></>);
 export const IconTeam = mk(<><circle cx="9" cy="8" r="3.2" /><path d="M3 20c.6-3.4 3-5.2 6-5.2 1.6 0 3 .5 4 1.4" /><path d="M18 14v6M15 17h6" /></>);
+export const IconPlay = mk(<path d="M7 4.5v15l12-7.5z" fill="currentColor" />);
+export const IconPause = mk(<path d="M8 5v14M16 5v14" strokeWidth={3} />);
+export const IconGauge = mk(<><path d="M4.5 18a9 9 0 1 1 15 0" /><path d="m12 13.5 4-4.5" /><circle cx="12" cy="13.5" r="1.2" /></>);
 export const IconMoon = mk(<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />);
