@@ -7,6 +7,8 @@ Multi-tenant fleet management built on top of [Traccar](https://www.traccar.org/
 ## Features
 
 - **Live fleet map**: MapLibre map that polls the API and moves markers smoothly between GPS fixes. It also has trails, follow mode, a status filter and search.
+- **Distance & speed**: distance, max speed and average speed per vehicle and driver for today, 1 or 2 weeks, a month, all time or chosen dates. Worked out from the recorded positions (`backend/app/usage/`), a day at a time, and credited to whoever was assigned to the vehicle.
+- **Replay**: opens on a vehicle's last drive and plays its recorded path on the map; any earlier day can be picked.
 - **Dashboard**: overview, live, routes, analytics, fuel, drivers, maintenance and reports pages.
 - **Records (data entry)**: admins and fleet managers add and edit vehicles and drivers, assign drivers to vehicles (with history), and log refuels, maintenance jobs and other expenses. Viewers get read-only access.
 - **Trips**: dispatch plans trips, marks them started and arrived (with odometer and delivered/failed drops), or logs past ones. Routes and Analytics are worked out from these trips.
@@ -111,6 +113,7 @@ backend/
   app/
     api/          routes and tenant/RBAC dependencies
     analytics/    metrics engine
+    usage/        distance and speed per day, drives to replay
     core/         config, security, unit conversion
     traccar/      Traccar REST client and data normalisation
   scripts/        add_tracker.py, build_demo_routes.py

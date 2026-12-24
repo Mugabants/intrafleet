@@ -10,7 +10,7 @@ import { ago } from "@/lib/format";
 import { POLL_MS, useLiveFleet, useNow } from "@/lib/ops/useOps";
 import {
   IconAlert, IconAnalytics, IconClose, IconDrivers, IconFuel, IconLogout, IconMenu, IconOverview,
-  IconEdit, IconMoon, IconTeam, IconReport, IconRoute, IconSearch, IconSun, IconTruck, IconWrench,
+  IconEdit, IconGauge, IconMoon, IconPlay, IconTeam, IconReport, IconRoute, IconSearch, IconSun, IconTruck, IconWrench,
 } from "./icons";
 import { setOpsTheme, useOpsTheme } from "@/lib/ops/theme";
 import { fleetExceptions, useFleetRecords } from "@/lib/ops/fleetRecords";
@@ -256,6 +256,8 @@ function Sidebar({ nav, pathname, onNavigate, me }: { nav: NavItem[]; pathname: 
 const TITLES: Record<string, string> = {
   "": "Overview",
   live: "Live fleet",
+  replay: "Replay",
+  usage: "Distance & speed",
   alerts: "Alerts",
   drivers: "Drivers",
   routes: "Routes",
@@ -312,6 +314,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const nav: NavItem[] = [
     { href: NAV_BASE, label: "Overview", icon: IconOverview },
     { href: `${NAV_BASE}/live`, label: "Live fleet", icon: IconTruck },
+    { href: `${NAV_BASE}/replay`, label: "Replay", icon: IconPlay },
+    { href: `${NAV_BASE}/usage`, label: "Distance & speed", icon: IconGauge },
     { href: `${NAV_BASE}/alerts`, label: "Alerts", icon: IconAlert, badge: openAlerts, badgeTone: "coral" },
     { href: `${NAV_BASE}/drivers`, label: "Drivers", icon: IconDrivers, badge: nonCompliant, badgeTone: "coral" },
     { href: `${NAV_BASE}/routes`, label: "Routes", icon: IconRoute, badge: delayed, badgeTone: "amber" },

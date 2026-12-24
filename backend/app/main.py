@@ -12,8 +12,10 @@ from app.api.routes import router
 from app.api.team import router as team_router
 from app.api.platform import router as platform_router
 from app.api.trips import router as trips_router
+from app.api.usage import router as usage_router
 from app.alerts.runner import run_forever
 from app.core.config import get_settings
+from app.usage.runner import run_forever as run_usage_forever
 
 settings = get_settings()
 settings.assert_production_safe()
@@ -22,11 +24,13 @@ settings.assert_production_safe()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Runs the background speed check while the backend is up (not in demo mode, not when ALERTS_ENABLED=false)."""
+    """Runs the background speed check and daily distance figures while the backend is up (not in demo mode, not
+    when ALERTS_ENABLED=false)."""
     s = get_settings()
-    task = asyncio.create_task(run_forever()) if s.alerts_enabled and not s.demo_mode else None
+    jobs = (run_forever, run_usage_forever) if s.alerts_enabled and not s.demo_mode else ()
+    tasks = [asyncio.create_task(job()) for job in jobs]
     yield
-    if task is not None:
+    for task in tasks:
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
@@ -47,6 +51,7 @@ app.include_router(trips_router, prefix="/api/v1")
 app.include_router(platform_router, prefix="/api/v1")
 app.include_router(alerts_router, prefix="/api/v1")
 app.include_router(zones_router, prefix="/api/v1")
+app.include_router(usage_router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["ops"])

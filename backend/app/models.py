@@ -257,6 +257,34 @@ class DriverAssignment(UUIDPk, Stamped, Base):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+class VehicleDay(UUIDPk, Base):
+    """What one vehicle did on one day (in the client's time zone) under one driver, worked out from its tracker.
+    A day shared by two drivers has a row each. Written by app.usage.runner."""
+    __tablename__ = "vehicle_days"
+    __table_args__ = (Index("ix_vehicle_days_org_day", "organization_id", "day"),
+                      Index("ix_vehicle_days_vehicle_day", "vehicle_id", "day"))
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    vehicle_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("vehicles.id"))
+    driver_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("drivers.id"), nullable=True)  # None = nobody assigned
+    device_id: Mapped[int] = mapped_column(Integer)  # the tracker it came from, so a new tracker adds to the day
+    day: Mapped[date] = mapped_column(Date)
+    distance_km: Mapped[float] = mapped_column(Float)
+    timed_km: Mapped[float] = mapped_column(Float)  # the part with a known driving time: average speed uses this
+    moving_seconds: Mapped[float] = mapped_column(Float)
+    top_speed_kmh: Mapped[float | None] = mapped_column(Float, nullable=True)
+    top_speed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class UsageWatch(Base):
+    """How far the daily figures got for one vehicle."""
+    __tablename__ = "usage_watch"
+    vehicle_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("vehicles.id"), primary_key=True)
+    device_id: Mapped[int] = mapped_column(Integer)
+    settled_until: Mapped[date] = mapped_column(Date)  # days before this one are final
+    rechecked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class MaintenanceRecord(UUIDPk, Stamped, Base):
     __tablename__ = "maintenance_records"
     __table_args__ = (Index("ix_maint_org_vehicle_date", "organization_id", "vehicle_id", "performed_on"),)
