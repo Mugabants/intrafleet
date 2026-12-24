@@ -2,10 +2,8 @@
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { Lockup } from "@/components/Logo";
+import { PasswordField } from "@/components/PasswordField";
 import { ApiError, changePassword, hasToken, homePath, logout, restoreSession } from "@/lib/api";
-
-const field =
-  "mt-1.5 h-11 w-full rounded-md border border-ops-line bg-ops-panel px-3 text-[15px] font-normal text-ops-ink focus:border-ops-blue";
 
 /** Accounts given a temporary password land here after signing in, and can't use the app until they're done. */
 export default function ChangePasswordPage() {
@@ -56,18 +54,15 @@ export default function ChangePasswordPage() {
           You signed in with a temporary password. Choose your own to continue; the temporary one stops working.
         </p>
         <div className="mt-8 space-y-4">
-          <label className="block text-[13px] font-semibold text-ops-ink2">
-            Temporary password
-            <input name="current" type="password" required autoComplete="current-password" className={field} />
-          </label>
-          <label className="block text-[13px] font-semibold text-ops-ink2">
-            New password <span className="font-normal text-ops-faint">(at least 10 characters)</span>
-            <input name="next" type="password" required minLength={10} autoComplete="new-password" className={field} />
-          </label>
-          <label className="block text-[13px] font-semibold text-ops-ink2">
-            Repeat new password
-            <input name="repeat" type="password" required autoComplete="new-password" className={field} />
-          </label>
+          <PasswordField label="Temporary password" name="current" required autoComplete="current-password" />
+          <PasswordField
+            label={<>New password <span className="font-normal text-ops-faint">(at least 10 characters)</span></>}
+            name="next"
+            required
+            minLength={10}
+            autoComplete="new-password"
+          />
+          <PasswordField label="Repeat new password" name="repeat" required autoComplete="new-password" />
         </div>
         {error && (
           <p role="alert" className="mt-4 rounded-md border border-ops-coral/30 bg-ops-coralsoft px-3 py-2 text-[13px] text-ops-coral">
