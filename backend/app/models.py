@@ -285,6 +285,19 @@ class UsageWatch(Base):
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class VehicleRoad(Base):
+    """The last road each vehicle drove on, kept while it is parked. Written by app.roads.runner."""
+    __tablename__ = "vehicle_roads"
+    vehicle_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("vehicles.id"), primary_key=True)
+    device_id: Mapped[int] = mapped_column(Integer)  # a new tracker starts afresh
+    name: Mapped[str | None] = mapped_column(String(80), nullable=True)  # None = not driven on a named road yet
+    at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # when it was last on it
+    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lon: Mapped[float | None] = mapped_column(Float, nullable=True)
+    left_it: Mapped[bool] = mapped_column(Boolean, default=False)  # it then drove on along a road without a name
+    seen_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class MaintenanceRecord(UUIDPk, Stamped, Base):
     __tablename__ = "maintenance_records"
     __table_args__ = (Index("ix_maint_org_vehicle_date", "organization_id", "vehicle_id", "performed_on"),)

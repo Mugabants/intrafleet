@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { StatusDot } from "@/components/fleet";
+import { StatusDot, onRoadNow } from "@/components/fleet";
 import { IconAlert, IconCheck } from "@/components/ops/icons";
 import { Empty, KpiStrip, PageHeader, Panel, Pill, Segmented, Table, Td, type Tone } from "@/components/ops/ui";
 import { STATUS_LABEL, kmh } from "@/lib/format";
@@ -27,7 +27,7 @@ function LicenceLine({ d }: { d: DriverRec }) {
   );
 }
 
-function DriverDetail({ d, vehicleLabel, live, fuel }: { d: DriverRec; vehicleLabel: string | null; live?: { status: string; speed: string; road: string | null }; fuel: FuelRec[] }) {
+function DriverDetail({ d, vehicleLabel, live, fuel }: { d: DriverRec; vehicleLabel: string | null; live?: { status: string; speed: string; road: string | null; onRoad: boolean }; fuel: FuelRec[] }) {
   const history = useAssignments();
   const usage = useUsage("?days=30");
   const driving = usage.data?.drivers.find((x) => x.driver_id === d.id);
@@ -78,7 +78,7 @@ function DriverDetail({ d, vehicleLabel, live, fuel }: { d: DriverRec; vehicleLa
       {live && (
         <p className="rounded-md bg-ops-canvas px-3 py-2 text-[12.5px] text-ops-ink2">
           Vehicle now: <span className="font-semibold text-ops-ink">{live.status}</span> · {live.speed}
-          {live.road && live.road !== "Unnamed road" && <> · on {live.road}</>}
+          {live.road && live.road !== "Unnamed road" && <> · {live.onRoad ? "on" : "last road:"} {live.road}</>}
         </p>
       )}
       <div>
@@ -258,7 +258,7 @@ function Drivers() {
                   d={sel}
                   fuel={selFuel}
                   vehicleLabel={selVehicle ? `${selVehicle.registration}${selVehicle.name ? ` · ${selVehicle.name}` : ""}` : null}
-                  live={selLive ? { status: STATUS_LABEL[selLive.status], speed: kmh(selLive.speed_kmh), road: selLive.road ?? null } : undefined}
+                  live={selLive ? { status: STATUS_LABEL[selLive.status], speed: kmh(selLive.speed_kmh), road: selLive.road ?? null, onRoad: onRoadNow(selLive) } : undefined}
                 />
               ) : (
                 <p className="text-[13px] text-ops-muted">Pick a driver in the roster.</p>
