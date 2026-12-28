@@ -17,6 +17,7 @@ Legend: ✅ working · 🟡 partly done, or not fully checked · ⬜ not started
 - ✅ Live on one server with Docker Compose, HTTPS through Caddy, and daily database backups that are also copied to a PC
 - ✅ A real Teltonika FMC920 reports through Traccar to the live map
 - ✅ Sign-in with rotating refresh tokens, a limit on failed attempts, and a forced change of temporary passwords
+- ✅ "Forgot password?" on the sign-in page, and password links sent by a company admin or an Intrafleet admin
 - ✅ Two-step sign-in for Intrafleet admins: authenticator app, recovery codes, and a reset by another admin
 - ✅ Separate client accounts, three staff roles and an audit log
 - ✅ Admin area: clients, trackers, Intrafleet admins and "View as client"
@@ -39,7 +40,6 @@ Legend: ✅ working · 🟡 partly done, or not fully checked · ⬜ not started
 
 - 🟡 Fuel page: refuels and efficiency are real, but idle time is still sample data, labelled as such
 - 🟡 Town alerts: tested on a copy of the app; none has been seen on the live site yet
-- 🟡 Password reset: only by running `backend/scripts/reset_password.py`; there is no "forgot password" link
 - 🟡 FMC150 and FMC650 trackers: the setup is documented but not tried with a real one
 
 ## Written but not connected

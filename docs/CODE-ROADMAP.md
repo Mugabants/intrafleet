@@ -222,6 +222,7 @@ top of the file stops the backend from starting.
 | [core/security.py](../backend/app/core/security.py) | Argon2 password hashing, signed access tokens, and limits on wrong passwords (kept in memory): 5 in 5 minutes for one account from one address, 30 in 5 minutes from one address, 20 in 15 minutes for one account from everywhere |
 | [core/sessions.py](../backend/app/core/sessions.py) | Signed-in browsers: starting a session, renewing it, ending it when a copied token comes back or the password changes |
 | [core/two_step.py](../backend/app/core/two_step.py) | Two-step sign-in for Intrafleet admins: authenticator-app codes and recovery codes, each usable once |
+| [core/password_reset.py](../backend/app/core/password_reset.py) | One-time links for choosing a new password: 1 hour when asked for at sign-in, 24 hours from an admin |
 | [core/limits.py](../backend/app/core/limits.py) | Refuses requests over 1 MB, and keeps sent values out of error answers |
 | [core/text.py](../backend/app/core/text.py) | Shared input types such as `Registration`, `Money` and `OdometerKm`, with the largest values the database can hold |
 | [core/units.py](../backend/app/core/units.py) | Traccar's knots and metres to km/h and km |
@@ -234,6 +235,7 @@ Every path starts with `/api/v1`. With the backend running on your PC, http://lo
 | --- | --- | --- |
 | [api/routes.py](../backend/app/api/routes.py) | `/auth/*`, `/fleet/live`, `/fleet/trails`, list, add and remove vehicles, add fuel | company admin (vehicles), fleet manager (fuel) |
 | [api/two_step.py](../backend/app/api/two_step.py) | `/auth/two-step/*`: connecting an authenticator app, or a new phone | Intrafleet admin |
+| [api/password_reset.py](../backend/app/api/password_reset.py) | `/auth/forgot-password` and `/auth/reset-password`. The buttons for admins are in `api/team.py` and `api/platform.py` | no sign-in needed |
 | [api/records.py](../backend/app/api/records.py) | Drivers, vehicle edits, speed limits, driver assignment, fuel log, maintenance, expenses | fleet manager; company admin for speed limits |
 | [api/trips.py](../backend/app/api/trips.py) | Plan, start, finish and cancel trips | fleet manager |
 | [api/zones.py](../backend/app/api/zones.py) | Zones, which vehicle has which, sending text-alert settings to a tracker | company admin |
@@ -322,6 +324,7 @@ erDiagram
     users ||--o{ memberships : "role in"
     users ||--o{ refresh_tokens : "signed in with"
     users ||--o{ recovery_codes : "without the phone"
+    users ||--o{ password_resets : "forgot password"
     organizations ||--o{ vehicles : owns
     organizations ||--o{ drivers : employs
     organizations ||--o{ zones : draws
@@ -340,7 +343,7 @@ erDiagram
 
 | Group | Tables | Written by |
 | --- | --- | --- |
-| Accounts | `organizations`, `users`, `memberships`, `refresh_tokens`, `recovery_codes`, `invitations`, `platform_invitations` | `api.routes`, `api.two_step`, `api.team`, `api.platform` |
+| Accounts | `organizations`, `users`, `memberships`, `refresh_tokens`, `recovery_codes`, `password_resets`, `invitations`, `platform_invitations` | `api.routes`, `api.two_step`, `api.password_reset`, `api.team`, `api.platform` |
 | Fleet | `vehicles`, `drivers`, `driver_assignments`, `zones`, `vehicle_zones` | `api.records`, `api.zones`, `api.platform` |
 | Typed-in records | `trips`, `fuel_transactions`, `maintenance_records`, `expenses` | `api.trips`, `api.records`, `api.routes` |
 | Worked out from GPS | `alerts`, `vehicle_days`, `vehicle_roads` | the background jobs (`api.alerts` marks alerts as seen) |
@@ -409,6 +412,7 @@ flowchart TD
 | `/dashboard/records` | One tab per record type, in [components/records/](../frontend/src/components/records) |
 | `/dashboard/team` | `/team` |
 | `/two-step` | `/auth/two-step/*` |
+| `/forgot-password`, `/reset-password/<token>` | `/auth/forgot-password`, `/auth/reset-password` |
 | `/admin` | `/platform/*`, through [components/admin/](../frontend/src/components/admin) |
 | `/` (landing page) | A simulated fleet in the browser, from `lib/demoFleet.ts`. No backend data |
 
@@ -436,6 +440,12 @@ the sign-in page asks for a code from their authenticator app, then sends all th
 connected an app, `get_principal()` refuses everything except `/auth/me`, the password change and the set-up, and
 `lib/api.ts` sends them to `/two-step`. Finishing the set-up ends their other sessions. An admin can't accept an
 invitation to a client's team, because that would sign them in without the code.
+
+**A new password through a link.** Using a link sets the password, ends every session and cancels the person's other
+links, but signs nobody in, so an Intrafleet admin still needs their code. `/auth/forgot-password` gives the same answer
+for every email and looks the account up afterwards. Whoever holds a link can take over the account. So a company admin
+who sends one only sees it when the account belongs to their client alone, and a link for an Intrafleet admin is only
+ever emailed.
 
 An Intrafleet admin using "View as client" gets an access token for that client. Anything they change is recorded under
 their own name, marked `as_admin`.
@@ -565,6 +575,7 @@ email. The frontend has type checking and a test of its security headers; the pa
 | --- | --- |
 | Permissions | `test_tenant_isolation.py`, `test_platform.py`, `test_team.py` |
 | Sign-in and sessions | `test_sign_in_limits.py`, `test_sign_in_timing.py`, `test_sessions.py`, `test_tokens.py`, `test_throttle.py` |
+| Password links | `test_password_reset.py`, `test_invite_mail.py` |
 | Two-step sign-in | `test_two_step.py`, `test_authenticator_codes.py` |
 | Request limits and start-up checks | `test_request_limits.py`, `test_production_settings.py` |
 | Alerts | `test_speeding.py`, `test_geofence.py`, `test_towns.py`, `test_speed_runner.py`, `test_zone_runner.py` |

@@ -38,6 +38,9 @@ To try the app locally, see [Run it yourself](#run-it-yourself) at the end.
 Staff sign in with the email and password their admin set up, or that they chose when accepting an
 invitation. The session is kept in an httpOnly cookie, so a page reload keeps them signed in.
 
+**Forgot password?** emails a link to choose a new password. It works once, for one hour, and signs out every other
+browser.
+
 ## 2. Overview
 
 ![Overview: readings, live map, work queue, maintenance and spend](screenshots/02-overview.png)
@@ -186,6 +189,10 @@ Cancel actions as the Routes page.
 Company admins see who has access and what they can do, change roles and remove people (removal ends their
 access at once). Admins can't demote or remove themselves.
 
+**Reset password** emails someone a one-time link to choose a new password, which works for 24 hours. The admin can also
+copy the link and send it by WhatsApp, unless that person also belongs to another company. Their old password works until
+they use the link.
+
 ![Inviting someone](screenshots/19-invite.png)
 
 **Invite someone** takes an email, an optional name and a role, then emails them a one-time link. The link
@@ -207,7 +214,8 @@ that client sees it, with a banner, and anything changed there is logged under t
 client's vehicle, moved or unassigned. A client never sees a tracker's history from before they got it.
 
 The third tab, **Admins**, invites and removes other Intrafleet admins. It also shows who has two-step sign-in set up,
-resets it for someone who lost their phone, and moves yours to a new phone.
+resets it for someone who lost their phone, and moves yours to a new phone. **Reset password** emails another admin a link.
+For a client's staff, use **View as client** and open the client's Team page.
 
 Intrafleet admins sign in with their password and a code from an authenticator app. They connect the app the first time
 they sign in, and save ten recovery codes for the day they don't have their phone.
@@ -220,7 +228,7 @@ they sign in, and save ten recovery codes for the day they don't have their phon
 | Plan and run trips, log refuels, maintenance and expenses | | ✓ | ✓ |
 | Add and edit drivers, assign drivers to vehicles | | ✓ | ✓ |
 | Add or remove vehicles; set speed limits, zones and alert emails | | | ✓ |
-| Invite people, change roles, remove people | | | ✓ |
+| Invite people, change roles, reset passwords, remove people | | | ✓ |
 
 Linking a tracker to a vehicle is done by Intrafleet admins, in the Admin area.
 
