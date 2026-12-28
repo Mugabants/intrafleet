@@ -2,6 +2,18 @@
 {$APP_DOMAIN} {
 	encode zstd gzip
 
+	# Browsers remember to use HTTPS only, for a year. The website adds its own security headers (next.config.mjs).
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+
+	# The app only sends small forms; bigger requests are refused here, and again by the API itself.
+	request_body {
+		max_size 1MB
+	}
+
 	# API calls go straight to FastAPI; the sign-in cookie stays on the same domain.
 	handle /api/* {
 		reverse_proxy backend:8000
