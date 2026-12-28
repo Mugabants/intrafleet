@@ -205,7 +205,7 @@ def accept_invite(token: str, body: AcceptIn, request: Request, response: Respon
         address = request.client.host if request.client else "?"
         if not login_throttle.sign_in_attempt(address, inv.email):
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, TOO_MANY_ATTEMPTS)
-        if not user.is_active or not verify_password(body.password, user.password_hash):
+        if not verify_password(body.password, user.password_hash if user.is_active else None):
             raise HTTPException(401, "Wrong password for this account")
         login_throttle.sign_in_ok(address, inv.email)
     if platform:

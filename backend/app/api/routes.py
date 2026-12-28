@@ -74,8 +74,8 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     if not login_throttle.sign_in_attempt(address, body.email):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, TOO_MANY_ATTEMPTS)
     user = db.scalar(select(User).where(func.lower(User.email) == body.email.lower()))
-    # constant-ish behaviour: same error for unknown user and wrong password
-    if user is None or not user.is_active or not verify_password(body.password, user.password_hash):
+    # unknown user, switched-off account and wrong password: same error, same time
+    if not verify_password(body.password, user.password_hash if user is not None and user.is_active else None):
         audit(db, None, "login_failed", detail={"email_hash_hint": body.email[:1] + "***"})
         db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")

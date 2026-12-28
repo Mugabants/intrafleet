@@ -26,9 +26,13 @@ def hash_password(pw: str) -> str:
     return _ph.hash(pw)
 
 
-def verify_password(pw: str, hashed: str) -> bool:
+_NOBODY = _ph.hash(secrets.token_urlsafe(32))  # nobody knows this password
+
+
+def verify_password(pw: str, hashed: str | None) -> bool:
+    """Pass None when there is no such account: it takes as long as a wrong password, so timing gives nothing away."""
     try:
-        return _ph.verify(hashed, pw)
+        return _ph.verify(hashed or _NOBODY, pw) and hashed is not None
     except (VerifyMismatchError, Exception):
         return False
 
