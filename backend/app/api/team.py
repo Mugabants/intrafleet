@@ -190,6 +190,8 @@ def accept_invite(token: str, body: AcceptIn, request: Request, response: Respon
     if platform and user is not None and db.scalar(select(Membership.id).where(Membership.user_id == user.id)):
         # an Intrafleet admin can't also be a client user: they'd lose their normal client access
         raise HTTPException(409, "This email already uses a client account, so it can't become an Intrafleet admin.")
+    if user is not None and user.is_super_admin:  # this would sign them in without their two-step code
+        raise HTTPException(409, "This email belongs to an Intrafleet admin, who can't join a client's team.")
     if user is None:
         name = (body.full_name or inv.full_name or "").strip()
         if not name:

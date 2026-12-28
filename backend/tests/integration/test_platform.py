@@ -10,6 +10,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core import two_step
 from app.core.security import create_access_token, hash_password, login_throttle
 from app.db import get_db
 from app.main import app
@@ -17,6 +18,7 @@ from app.models import AuditLog, Base, Membership, Organization, Role, User, Veh
 
 API = "/api/v1"
 OPS_PW = "pw-ops-123456"
+SECRET = two_step.new_secret()  # these admins have two-step sign-in; setting it up is tested in test_two_step.py
 
 
 @pytest.fixture()
@@ -38,7 +40,8 @@ def env():
         ca = User(email="admin@a.io", password_hash=hash_password("pw-admin-123"), full_name="Admin A")
         fm = User(email="fm@a.io", password_hash=hash_password("pw-fm-12345"), full_name="FM A")
         vw = User(email="view@a.io", password_hash=hash_password("pw-view-1234"), full_name="Viewer A")
-        ops = User(email="ops@intrafleet.io", password_hash=hash_password(OPS_PW), full_name="Ops", is_super_admin=True)
+        ops = User(email="ops@intrafleet.io", password_hash=hash_password(OPS_PW), full_name="Ops", is_super_admin=True,
+                   mfa_secret=SECRET)
         db.add_all([ca, fm, vw, ops]); db.flush()
         db.add_all([Membership(user_id=ca.id, organization_id=a.id, role=Role.company_admin),
                     Membership(user_id=fm.id, organization_id=a.id, role=Role.fleet_manager),
@@ -88,7 +91,8 @@ def test_view_unknown_client_is_404(env):
 
 def test_refresh_keeps_viewed_client(env):
     c, i, _ = env
-    rt = c.post(f"{API}/auth/login", json={"email": "ops@intrafleet.io", "password": OPS_PW}).json()["refresh_token"]
+    rt = c.post(f"{API}/auth/login", json={"email": "ops@intrafleet.io", "password": OPS_PW, "code": two_step.code_at(
+        SECRET, two_step.current_step())}).json()["refresh_token"]
     r = c.post(f"{API}/auth/refresh", json={"refresh_token": rt, "organization_id": str(i["a"])})
     assert r.status_code == 200
     me = c.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {r.json()['access_token']}"}).json()
@@ -376,7 +380,8 @@ def test_invite_admin_and_accept(env):
     assert acc.status_code == 200
     h = {"Authorization": f"Bearer {acc.json()['access_token']}"}
     assert c.get(f"{API}/auth/me", headers=h).json()["is_platform_admin"] is True
-    assert c.get(f"{API}/platform/clients", headers=h).status_code == 200
+    r = c.get(f"{API}/platform/clients", headers=h)  # an admin, but two-step sign-in comes first
+    assert (r.status_code, r.json()["detail"]) == (403, "Two-step set-up required")
     admins = c.get(f"{API}/platform/admins", headers=hdr(i["ops"])).json()
     assert {a["email"] for a in admins["admins"]} == {"ops@intrafleet.io", "new@intrafleet.io"}
     assert admins["invitations"] == []
@@ -414,7 +419,8 @@ def test_cannot_remove_self_or_last_admin(env):
     c, i, S = env
     assert c.delete(f"{API}/platform/admins/{i['ops']}", headers=hdr(i["ops"])).status_code == 409
     with S() as db:
-        two = User(email="two@intrafleet.io", password_hash="x", full_name="Two", is_super_admin=True)
+        two = User(email="two@intrafleet.io", password_hash="x", full_name="Two", is_super_admin=True,
+                   mfa_secret=SECRET)
         db.add(two); db.commit(); two_id = two.id
     assert c.delete(f"{API}/platform/admins/{two_id}", headers=hdr(i["ops"])).status_code == 204
     # ops is now the last admin: even another admin couldn't remove them, and two has lost access
@@ -424,7 +430,8 @@ def test_cannot_remove_self_or_last_admin(env):
 def test_removed_admin_loses_access(env):
     c, i, S = env
     with S() as db:
-        two = User(email="two@intrafleet.io", password_hash="x", full_name="Two", is_super_admin=True)
+        two = User(email="two@intrafleet.io", password_hash="x", full_name="Two", is_super_admin=True,
+                   mfa_secret=SECRET)
         db.add(two); db.commit(); two_id = two.id
     old = hdr(two_id)
     assert c.get(f"{API}/platform/clients", headers=old).status_code == 200
@@ -435,7 +442,8 @@ def test_removed_admin_loses_access(env):
 def test_last_admin_rule_counts_only_active_admins(env):
     c, i, S = env
     with S() as db:
-        two = User(email="two@intrafleet.io", password_hash="x", full_name="Two", is_super_admin=True)
+        two = User(email="two@intrafleet.io", password_hash="x", full_name="Two", is_super_admin=True,
+                   mfa_secret=SECRET)
         gone = User(email="gone@intrafleet.io", password_hash="x", full_name="Gone", is_super_admin=True,
                     is_active=False)
         db.add_all([two, gone]); db.commit(); two_id = two.id

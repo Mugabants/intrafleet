@@ -32,6 +32,9 @@ class Principal:
 # A user with a temporary password can only see who they are and choose a new password.
 PASSWORD_CHANGE_REQUIRED = "Password change required"
 PASSWORD_CHANGE_PATHS = ("/auth/me", "/auth/change-password")
+# An Intrafleet admin can see every client, so theirs is useless until two-step sign-in is set up.
+TWO_STEP_REQUIRED = "Two-step set-up required"
+TWO_STEP_PATHS = (*PASSWORD_CHANGE_PATHS, "/auth/two-step/setup", "/auth/two-step/confirm")
 
 
 def get_principal(request: Request, creds: HTTPAuthorizationCredentials | None = Depends(bearer),
@@ -49,6 +52,8 @@ def get_principal(request: Request, creds: HTTPAuthorizationCredentials | None =
         raise HTTPException(status.HTTP_403_FORBIDDEN, PASSWORD_CHANGE_REQUIRED)
     org_id = uuid.UUID(claims["org"]) if claims.get("org") else None
     if user.is_super_admin:
+        if not user.mfa_secret and not request.url.path.endswith(TWO_STEP_PATHS):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, TWO_STEP_REQUIRED)
         if org_id is None:
             return Principal(user.id, None, Role.super_admin)
         org = db.get(Organization, org_id)

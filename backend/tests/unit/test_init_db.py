@@ -123,3 +123,28 @@ def test_upgrade_adds_session_family_column(tmp_path):
     with eng.begin() as c:
         c.exec_driver_sql("CREATE TABLE refresh_tokens (id CHAR(32) PRIMARY KEY, revoked BOOLEAN)")
     assert upgrade(eng) == ["refresh_tokens.family"]
+
+
+def test_upgrade_adds_two_step_columns(tmp_path):
+    eng = create_engine(f"sqlite:///{tmp_path / 'old_two_step.db'}")
+    with eng.begin() as c:
+        c.exec_driver_sql("CREATE TABLE users (id CHAR(32) PRIMARY KEY, mfa_secret VARCHAR(64), "
+                          "must_change_password BOOLEAN)")
+    assert upgrade(eng) == ["users.mfa_pending_secret", "users.mfa_last_step"]
+
+
+def test_reset_two_step_from_the_server(tmp_path, capsys):
+    """The way back in for the only admin, who has nobody to ask."""
+    import reset_two_step
+    from app.models import RecoveryCode
+    eng = create_engine(f"sqlite:///{tmp_path / 'reset.db'}")
+    Base.metadata.create_all(eng)
+    S = sessionmaker(bind=eng)
+    with S() as db:
+        u = User(email="Only@x.io", password_hash="x", full_name="Only", is_super_admin=True, mfa_secret="A" * 32)
+        db.add(u); db.flush()
+        db.add(RecoveryCode(user_id=u.id, code_hash="0" * 64)); db.commit()
+    assert reset_two_step.main(["nobody@x.io"], engine=eng) == 1
+    assert reset_two_step.main(["only@x.io"], engine=eng) == 0
+    with S() as db:
+        assert db.query(User).one().mfa_secret is None and db.query(RecoveryCode).count() == 0

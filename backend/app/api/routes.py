@@ -16,6 +16,7 @@ from app.api.records import _bump_odometer, add_vehicle, check_fuel_refs, close_
 from app.core.security import create_access_token, hash_password, hash_refresh, login_throttle, verify_password
 from app.core.sessions import end_all_sessions, end_copied_session, family_of, start_session, use_token
 from app.core.config import get_settings
+from app.core import two_step
 from app.core.text import Litres, Money, OdometerKm, PricePerLitre, Registration
 from app.db import get_db
 from app.models import (FuelSource, FuelTransaction, Membership, Organization, RefreshToken, Role, User, Vehicle,
@@ -54,18 +55,38 @@ def _clear_refresh_cookie(response: Response) -> None:
 
 # ---------- auth ----------
 TOO_MANY_ATTEMPTS = "Too many attempts. Try again later."
+CODE_REQUIRED = "Two-step code required"  # the website then shows the code field
 
 
 class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=256)
     organization_id: uuid.UUID | None = None
+    code: str | None = Field(default=None, max_length=40)  # Intrafleet admins: from their app, or a recovery code
 
 
 class TokenOut(BaseModel):
     access_token: str
     refresh_token: str
     token_type: str = "bearer"
+
+
+def _check_code(db: Session, user: User, address: str, body: LoginIn) -> None:
+    """The second step, after the right password. A wrong code counts as a failed sign-in and has its own limit too."""
+    if not body.code:
+        login_throttle.password_ok(address, body.email)
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, CODE_REQUIRED)
+    if not login_throttle.code_attempt(address, body.email):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, TOO_MANY_ATTEMPTS)
+    how = two_step.use_code(db, user, body.code)
+    who = Principal(user.id, None, Role.super_admin)
+    if how is None:
+        audit(db, who, "two_step_wrong_code")
+        db.commit()
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "That code is wrong or already used. Enter the next one.")
+    login_throttle.code_ok(address, body.email)
+    if how == "recovery":
+        audit(db, who, "two_step_recovery_code_used")
 
 
 @router.post("/auth/login", response_model=TokenOut, tags=["auth"])
@@ -79,6 +100,8 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
         audit(db, None, "login_failed", detail={"email_hash_hint": body.email[:1] + "***"})
         db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
+    if user.is_super_admin and user.mfa_secret:
+        _check_code(db, user, address, body)
     login_throttle.sign_in_ok(address, body.email)
     org_id, role = None, Role.super_admin
     if not user.is_super_admin:
@@ -245,6 +268,7 @@ def me(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
         "is_demo": bool(org and org.is_demo),
         "is_platform_admin": p.role == Role.super_admin,
         "must_change_password": bool(user and user.must_change_password),
+        "two_step": "off" if p.role != Role.super_admin else "on" if user.mfa_secret else "needed",
         "viewing_client": {"id": str(org.id), "name": org.name} if org and p.as_admin else None,
     }
 

@@ -134,6 +134,22 @@ class LoginThrottle:
     def sign_in_attempt(self, address: str, email: str) -> bool:
         return self.attempt(self._sign_in_limits(address, email))
 
+    def password_ok(self, address: str, email: str) -> None:
+        """Right password, but the two-step code is still to come: earlier wrong attempts keep counting."""
+        self.take_back(self._sign_in_limits(address, email))
+
+    def _code_limits(self, address: str, email: str) -> list[Limit]:
+        if (address, email.lower()) in self._known:
+            return []  # sign_in_attempt still limits this address
+        s = get_settings()
+        return [(f"code:{email.lower()}", s.login_max_codes, s.login_code_window_seconds)]
+
+    def code_attempt(self, address: str, email: str) -> bool:
+        return self.attempt(self._code_limits(address, email))
+
+    def code_ok(self, address: str, email: str) -> None:
+        self.take_back(self._code_limits(address, email))
+
     def sign_in_ok(self, address: str, email: str) -> None:
         self.take_back(self._sign_in_limits(address, email))
         self.reset(self._pair(address, email))

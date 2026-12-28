@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     login_window_seconds: int = 300
     login_max_per_account: int = 20
     login_account_window_seconds: int = 900
+    # wrong two-step codes for one account, from addresses it hasn't signed in from
+    login_max_codes: int = 10
+    login_code_window_seconds: int = 3600
 
     def assert_production_safe(self) -> None:
         """Refuse to start in production with a secret that is missing, short, or published with the code."""

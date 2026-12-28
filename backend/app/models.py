@@ -80,7 +80,17 @@ class User(UUIDPk, Stamped, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # set when an account gets a temporary password; the app is blocked until they choose their own
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
-    mfa_secret: Mapped[str | None] = mapped_column(String(64), nullable=True)  # MFA architecture hook, unused yet
+    # two-step sign-in (core/two_step.py): on when mfa_secret is set
+    mfa_secret: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    mfa_pending_secret: Mapped[str | None] = mapped_column(String(64), nullable=True)  # shown, not confirmed yet
+    mfa_last_step: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the last code used, so none works twice
+
+
+class RecoveryCode(UUIDPk, Stamped, Base):
+    """A one-time code for signing in without the phone. Deleted when used."""
+    __tablename__ = "recovery_codes"
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True)
 
 
 class Membership(UUIDPk, Stamped, Base):

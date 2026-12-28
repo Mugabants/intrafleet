@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import Principal, audit, platform_admin
 from app.api.records import REGISTRATION_TAKEN, add_vehicle
 from app.api.team import INVITE_DAYS
+from app.core import two_step
 from app.core.security import create_access_token, new_refresh_token
 from app.core.sessions import end_all_sessions
 from app.core.text import Registration, required_text, slugify
@@ -264,7 +265,8 @@ def _live_admin_invites(db: Session, email: str | None = None):
 @router.get("/admins")
 def admins(p: Principal = Depends(platform_admin), db: Session = Depends(get_db)):
     now = _now()
-    return {"admins": [{"user_id": str(u.id), "email": u.email, "full_name": u.full_name, "is_you": u.id == p.user_id}
+    return {"admins": [{"user_id": str(u.id), "email": u.email, "full_name": u.full_name, "is_you": u.id == p.user_id,
+                        "two_step": u.mfa_secret is not None}
                        for u in _admins(db)],
             "invitations": [{"id": str(i.id), "email": i.email, "full_name": i.full_name,
                              "expires_at": _aware(i.expires_at).isoformat(), "expired": _aware(i.expires_at) < now}
@@ -319,6 +321,21 @@ def remove_admin(user_id: uuid.UUID, p: Principal = Depends(platform_admin), db:
     if len(_admins(db)) <= 1:
         raise HTTPException(409, "There must always be at least one Intrafleet admin")
     user.is_super_admin = False
+    two_step.forget(db, user)
     end_all_sessions(db, user.id)
     audit(db, p, "admin_remove", "user", str(user.id))
+    db.commit()
+
+
+@router.post("/admins/{user_id}/reset-two-step", status_code=204)
+def reset_two_step(user_id: uuid.UUID, p: Principal = Depends(platform_admin), db: Session = Depends(get_db)):
+    """For an admin who lost their phone: they set it up again at their next sign-in, which needs their password."""
+    if user_id == p.user_id:
+        raise HTTPException(409, "Use \"New phone\" for your own account")
+    user = db.get(User, user_id)
+    if user is None or not user.is_super_admin:
+        raise HTTPException(404, "Admin not found")
+    two_step.forget(db, user)
+    end_all_sessions(db, user.id)
+    audit(db, p, "two_step_reset", "user", str(user.id))
     db.commit()
