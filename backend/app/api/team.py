@@ -183,7 +183,7 @@ class AcceptIn(BaseModel):
 
 @router.post("/invitations/{token}/accept", tags=["team"])
 def accept_invite(token: str, body: AcceptIn, request: Request, response: Response, db: Session = Depends(get_db)):
-    from app.api.routes import TokenOut, _set_refresh_cookie  # shared with /auth/login
+    from app.api.routes import TOO_MANY_ATTEMPTS, TokenOut, _set_refresh_cookie  # shared with /auth/login
 
     inv = _live_invite(db, token)
     platform = isinstance(inv, PlatformInvitation)
@@ -202,13 +202,12 @@ def accept_invite(token: str, body: AcceptIn, request: Request, response: Respon
         db.flush()
     else:
         # existing account: joining needs its password, with the same throttle as sign-in
-        key = f"{request.client.host if request.client else '?'}:{inv.email}"
-        if login_throttle.blocked(key):
-            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts. Try again later.")
+        address = request.client.host if request.client else "?"
+        if not login_throttle.sign_in_attempt(address, inv.email):
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, TOO_MANY_ATTEMPTS)
         if not user.is_active or not verify_password(body.password, user.password_hash):
-            login_throttle.record_failure(key)
             raise HTTPException(401, "Wrong password for this account")
-        login_throttle.reset(key)
+        login_throttle.sign_in_ok(address, inv.email)
     if platform:
         user.is_super_admin = True
         org_id, role = None, Role.super_admin

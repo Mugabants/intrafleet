@@ -8,8 +8,9 @@ import hashlib
 import secrets
 import time
 import uuid
-from collections import defaultdict, deque
+from collections import deque
 from datetime import datetime, timedelta, timezone
+from threading import Lock
 
 import jwt
 from argon2 import PasswordHasher
@@ -57,23 +58,78 @@ def hash_refresh(raw: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+Limit = tuple[str, int, int]  # key, attempts allowed, seconds
+
+
 class LoginThrottle:
+    """Counts password attempts. An attempt counts from the moment it starts, so guesses sent together can't all
+    slip in before the first one fails; a right password takes its attempt back."""
+
+    SWEEP_SECONDS = 60
+    LONGEST_SECONDS = 3600  # no limit may use a longer window than this
+
     def __init__(self) -> None:
-        self._hits: dict[str, deque[float]] = defaultdict(deque)
+        self._hits: dict[str, deque[float]] = {}
+        self._known: set[tuple[str, str]] = set()  # (address, email) that signed in since the last restart
+        self._swept = 0.0
+        self._lock = Lock()
 
-    def blocked(self, key: str) -> bool:
-        s = get_settings()
-        q = self._hits[key]
-        cutoff = time.monotonic() - s.login_window_seconds
-        while q and q[0] < cutoff:
-            q.popleft()
-        return len(q) >= s.login_max_attempts
+    def __len__(self) -> int:
+        return len(self._hits)
 
-    def record_failure(self, key: str) -> None:
-        self._hits[key].append(time.monotonic())
+    def attempt(self, limits: list[Limit]) -> bool:
+        """Count one attempt against every limit, or refuse it (and count nothing) if any of them is used up."""
+        now = time.monotonic()
+        with self._lock:
+            self._sweep(now)
+            for key, allowed, seconds in limits:
+                q = self._hits.get(key)
+                while q and q[0] <= now - seconds:
+                    q.popleft()
+                if q and len(q) >= allowed:
+                    return False
+            for key, _, _ in limits:
+                self._hits.setdefault(key, deque()).append(now)
+            return True
+
+    def take_back(self, limits: list[Limit]) -> None:
+        with self._lock:
+            for key, _, _ in limits:
+                if self._hits.get(key):
+                    self._hits[key].pop()
 
     def reset(self, key: str) -> None:
-        self._hits.pop(key, None)
+        with self._lock:
+            self._hits.pop(key, None)
+
+    def _sweep(self, now: float) -> None:
+        if now - self._swept < self.SWEEP_SECONDS:
+            return
+        self._swept = now
+        self._hits = {k: q for k, q in self._hits.items() if q and q[-1] > now - self.LONGEST_SECONDS}
+
+    # ---- signing in ----
+    @staticmethod
+    def _pair(address: str, email: str) -> str:
+        return f"pair:{address}:{email.lower()}"
+
+    def _sign_in_limits(self, address: str, email: str) -> list[Limit]:
+        s = get_settings()
+        limits = [(self._pair(address, email), s.login_max_attempts, s.login_window_seconds)]
+        # Someone who has signed in from this address keeps only their own limit: strangers guessing their password,
+        # or others on the same office or mobile network, can't lock them out.
+        if (address, email.lower()) not in self._known:
+            limits += [(f"address:{address}", s.login_max_per_address, s.login_window_seconds),
+                       (f"account:{email.lower()}", s.login_max_per_account, s.login_account_window_seconds)]
+        return limits
+
+    def sign_in_attempt(self, address: str, email: str) -> bool:
+        return self.attempt(self._sign_in_limits(address, email))
+
+    def sign_in_ok(self, address: str, email: str) -> None:
+        self.take_back(self._sign_in_limits(address, email))
+        self.reset(self._pair(address, email))
+        self._known.add((address, email.lower()))
 
 
 login_throttle = LoginThrottle()

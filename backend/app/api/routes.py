@@ -53,6 +53,9 @@ def _clear_refresh_cookie(response: Response) -> None:
     response.delete_cookie(REFRESH_COOKIE, path=REFRESH_COOKIE_PATH)
 
 # ---------- auth ----------
+TOO_MANY_ATTEMPTS = "Too many attempts. Try again later."
+
+
 class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=256)
@@ -67,17 +70,16 @@ class TokenOut(BaseModel):
 
 @router.post("/auth/login", response_model=TokenOut, tags=["auth"])
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
-    key = f"{request.client.host if request.client else '?'}:{body.email.lower()}"
-    if login_throttle.blocked(key):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts. Try again later.")
+    address = request.client.host if request.client else "?"
+    if not login_throttle.sign_in_attempt(address, body.email):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, TOO_MANY_ATTEMPTS)
     user = db.scalar(select(User).where(func.lower(User.email) == body.email.lower()))
     # constant-ish behaviour: same error for unknown user and wrong password
     if user is None or not user.is_active or not verify_password(body.password, user.password_hash):
-        login_throttle.record_failure(key)
         audit(db, None, "login_failed", detail={"email_hash_hint": body.email[:1] + "***"})
         db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
-    login_throttle.reset(key)
+    login_throttle.sign_in_ok(address, body.email)
     org_id, role = None, Role.super_admin
     if not user.is_super_admin:
         q = select(Membership).where(Membership.user_id == user.id).order_by(Membership.created_at)
@@ -208,8 +210,13 @@ class PasswordChangeIn(BaseModel):
 def change_password(body: PasswordChangeIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     """Choose a new password. Required before anything else for accounts given a temporary password."""
     user = db.get(User, p.user_id)
+    s = get_settings()
+    guess_limit = [(f"change:{p.user_id}", s.login_max_attempts, s.login_window_seconds)]
+    if not login_throttle.attempt(guess_limit):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, TOO_MANY_ATTEMPTS)
     if not verify_password(body.current_password, user.password_hash):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is wrong")
+    login_throttle.take_back(guess_limit)
     if body.new_password == body.current_password:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choose a password different from the current one")
     user.password_hash = hash_password(body.new_password)

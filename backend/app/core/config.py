@@ -33,8 +33,13 @@ class Settings(BaseSettings):
     smtp_from: str = ""  # sender address; defaults to smtp_user
     app_url: str = "http://localhost:3000"  # for links in emails
 
+    # Wrong passwords allowed: for one account from one address, from one address for all accounts together,
+    # and for one account from all addresses together.
     login_max_attempts: int = 5
+    login_max_per_address: int = 30
     login_window_seconds: int = 300
+    login_max_per_account: int = 20
+    login_account_window_seconds: int = 900
 
     def assert_production_safe(self) -> None:
         if self.environment == "production" and self.secret_key.startswith("dev-only"):
