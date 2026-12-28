@@ -94,6 +94,9 @@ async function send(path: string, init: RequestInit) {
 }
 
 export const PASSWORD_CHANGE_REQUIRED = "Password change required";
+const TWO_STEP_REQUIRED = "Two-step set-up required";
+/** Signing in: the password was right, and the code from the authenticator app comes next. */
+export const CODE_REQUIRED = "Two-step code required";
 
 /** The API's reason for refusing a request, as a sentence. Refused form values come as a list, one entry per field. */
 function reason(detail: unknown): string {
@@ -131,15 +134,19 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
         && window.location.pathname !== "/change-password") {
       window.location.assign("/change-password");
     }
+    if (res.status === 403 && detail === TWO_STEP_REQUIRED && typeof window !== "undefined"
+        && window.location.pathname !== "/two-step") {
+      window.location.assign("/two-step");
+    }
     throw new ApiError(detail || `Request failed (${res.status})`, res.status);
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 
-export async function login(email: string, password: string) {
+export async function login(email: string, password: string, code?: string) {
   const r = await api<{ access_token: string }>("/auth/login", {
     method: "POST",
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, code }),
   });
   window.sessionStorage.removeItem(VIEWING_KEY); // a fresh sign-in starts outside any client
   setToken(r.access_token);
@@ -161,6 +168,7 @@ export async function viewAs(orgId: string | null) {
 export async function homePath(): Promise<string> {
   const me = await api<Me>("/auth/me");
   if (me.must_change_password) return "/change-password";
+  if (me.two_step === "needed") return "/two-step";
   return me.is_platform_admin && !me.viewing_client ? "/admin" : "/dashboard";
 }
 
@@ -184,6 +192,8 @@ export type Me = {
   is_platform_admin: boolean;
   viewing_client: { id: string; name: string } | null;
   must_change_password: boolean;
+  /** Two-step sign-in. "needed": an Intrafleet admin who has to set it up first. "off": not used for this account. */
+  two_step: "on" | "needed" | "off";
 };
 
 export async function changePassword(currentPassword: string, newPassword: string) {

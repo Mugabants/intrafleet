@@ -1,13 +1,14 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState } from "react";
-import { DeleteButton, ErrorNote, InviteReady, Sheet, TextField, type EmailStatus } from "@/components/records/form";
+import { DeleteButton, ErrorNote, InviteReady, RowButton, Sheet, TextField, useArmed, type EmailStatus } from "@/components/records/form";
 import { Button, Empty, PageHeader, Panel, Pill, Table, Td } from "@/components/ops/ui";
 import { api } from "@/lib/api";
 import { shortDate } from "@/lib/records";
 import { inviteLink, useAdminWrite } from "./shared";
 
-type Admin = { user_id: string; email: string; full_name: string; is_you: boolean };
+type Admin = { user_id: string; email: string; full_name: string; is_you: boolean; two_step: boolean };
 type Invite = { id: string; email: string; full_name: string | null; expires_at: string; expired: boolean };
 type Created = { id: string; email: string; expires_at: string; token: string; email_status: EmailStatus };
 
@@ -50,6 +51,16 @@ function InviteAdminSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** For an admin who lost their phone. A second click confirms it, because it also signs them out. */
+function ResetTwoStep({ name, busy, onConfirm }: { name: string; busy: boolean; onConfirm: () => void }) {
+  const [armed, setArmed] = useArmed();
+  return (
+    <RowButton onClick={armed ? onConfirm : () => setArmed(true)} disabled={busy}>
+      <span aria-label={`${armed ? "Confirm reset of" : "Reset"} two-step sign-in for ${name}`}>{armed ? "Confirm reset" : "Reset two-step"}</span>
+    </RowButton>
+  );
+}
+
 export default function AdminsTab() {
   const data = useQuery({
     queryKey: ["platform", "admins"],
@@ -57,6 +68,7 @@ export default function AdminsTab() {
   });
   const [inviting, setInviting] = useState(false);
   const remove = useAdminWrite((id: string) => api(`/platform/admins/${id}`, { method: "DELETE" }));
+  const reset = useAdminWrite((id: string) => api(`/platform/admins/${id}/reset-two-step`, { method: "POST" }));
   const revoke = useAdminWrite((id: string) => api(`/platform/admins/invitations/${id}`, { method: "DELETE" }));
   const admins = data.data?.admins ?? [];
   const invites = data.data?.invitations ?? [];
@@ -69,18 +81,21 @@ export default function AdminsTab() {
         actions={<Button variant="primary" onClick={() => setInviting(true)}>Invite admin</Button>}
       />
       <Panel eyebrow="Team" title={`${admins.length} ${admins.length === 1 ? "admin" : "admins"}`} flush>
-        <ErrorNote error={data.error ?? remove.error} />
+        <ErrorNote error={data.error ?? remove.error ?? reset.error} />
         {data.isLoading ? (
           <Empty>Loading admins…</Empty>
         ) : (
-          <Table head={["Name", "Email", ""]} minWidth={520}>
+          <Table head={["Name", "Email", "Two-step sign-in", ""]} minWidth={640}>
             {admins.map((a) => (
               <tr key={a.user_id}>
                 <Td className="font-semibold text-ops-ink">
                   {a.full_name} {a.is_you && <Pill tone="info">You</Pill>}
                 </Td>
                 <Td>{a.email}</Td>
-                <Td className="text-right">
+                <Td>{a.two_step ? <Pill tone="good">On</Pill> : <Pill tone="watch">Not set up</Pill>}</Td>
+                <Td className="whitespace-nowrap text-right">
+                  {a.is_you && <Link href="/two-step" className="px-2 text-[12.5px] font-semibold text-ops-blue hover:underline">New phone</Link>}
+                  {!a.is_you && a.two_step && <ResetTwoStep name={a.full_name} busy={reset.isPending} onConfirm={() => reset.mutate(a.user_id)} />}
                   {!a.is_you && <DeleteButton what={`${a.full_name} as an admin`} busy={remove.isPending} onConfirm={() => remove.mutate(a.user_id)} />}
                 </Td>
               </tr>

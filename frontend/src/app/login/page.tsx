@@ -3,15 +3,20 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
+import { CodeField } from "@/components/CodeField";
 import { Lockup } from "@/components/Logo";
 import { PasswordField } from "@/components/PasswordField";
-import { homePath, login, restoreSession } from "@/lib/api";
+import { CODE_REQUIRED, homePath, login, restoreSession } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
   const qc = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Intrafleet admins: the password was right, now the code. Kept in memory only, until this page is left.
+  const [waiting, setWaiting] = useState<{ email: string; password: string } | null>(null);
+  const [code, setCode] = useState("");
+  const [recovery, setRecovery] = useState(false);
 
   // Already signed in on this browser? Go straight to the dashboard.
   useEffect(() => {
@@ -25,20 +30,26 @@ export default function LoginPage() {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const email = String(f.get("email") ?? "").trim();
-    const password = String(f.get("password") ?? "");
+    const email = waiting?.email ?? String(f.get("email") ?? "").trim();
+    const password = waiting?.password ?? String(f.get("password") ?? "");
     if (!email || !password) {
       setError("Enter your email and password.");
+      return;
+    }
+    if (waiting && !code.trim()) {
+      setError("Enter the code.");
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await login(email, password);
+      await login(email, password, waiting ? code : undefined);
       qc.clear(); // nothing loaded for the previous person or client carries over
       router.push(await homePath().catch(() => "/dashboard"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign in failed");
+      if (err instanceof Error && err.message === CODE_REQUIRED) setWaiting({ email, password });
+      else setError(err instanceof Error ? err.message : "Sign in failed");
+      setCode("");
     } finally {
       setBusy(false);
     }
@@ -62,21 +73,33 @@ export default function LoginPage() {
         </Link>
         <form onSubmit={onSubmit} className="w-full max-w-sm" noValidate>
           <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ops-blue">Operations console</p>
-          <h1 className="mt-1 text-[26px] font-semibold tracking-[-0.01em] text-ops-ink">Sign in</h1>
-          <p className="mt-1 text-[13.5px] text-ops-muted">Use the account your fleet administrator set up for you.</p>
-          <div className="mt-8 space-y-4">
-            <label className="block text-[13px] font-semibold text-ops-ink2">
-              Email
-              <input
-                name="email"
-                type="email"
-                required
-                autoComplete="email"
-                className="mt-1.5 h-11 w-full rounded-md border border-ops-line bg-ops-panel px-3 text-[15px] font-normal text-ops-ink focus:border-ops-blue"
-              />
-            </label>
-            <PasswordField label="Password" name="password" required autoComplete="current-password" />
-          </div>
+          <h1 className="mt-1 text-[26px] font-semibold tracking-[-0.01em] text-ops-ink">{waiting ? "Enter your code" : "Sign in"}</h1>
+          <p className="mt-1 text-[13.5px] text-ops-muted">
+            {!waiting
+              ? "Use the account your fleet administrator set up for you."
+              : recovery
+                ? "Enter one of the recovery codes you saved. It works once."
+                : "Open the authenticator app on your phone and enter the code for Intrafleet."}
+          </p>
+          {waiting ? (
+            <div className="mt-8">
+              <CodeField label={recovery ? "Recovery code" : "Code from the app"} value={code} onChange={setCode} recovery={recovery} />
+            </div>
+          ) : (
+            <div className="mt-8 space-y-4">
+              <label className="block text-[13px] font-semibold text-ops-ink2">
+                Email
+                <input
+                  name="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  className="mt-1.5 h-11 w-full rounded-md border border-ops-line bg-ops-panel px-3 text-[15px] font-normal text-ops-ink focus:border-ops-blue"
+                />
+              </label>
+              <PasswordField label="Password" name="password" required autoComplete="current-password" />
+            </div>
+          )}
           {error && (
             <p role="alert" className="mt-4 rounded-md border border-ops-coral/30 bg-ops-coralsoft px-3 py-2 text-[13px] text-ops-coral">
               {error}
@@ -88,6 +111,33 @@ export default function LoginPage() {
           >
             {busy ? "Signing in…" : "Sign in"}
           </button>
+          {waiting && (
+            <div className="mt-4 flex justify-between text-[13px]">
+              <button
+                type="button"
+                onClick={() => {
+                  setRecovery(!recovery);
+                  setCode("");
+                  setError(null);
+                }}
+                className="font-semibold text-ops-blue hover:underline"
+              >
+                {recovery ? "Use the app instead" : "I don't have my phone"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setWaiting(null);
+                  setRecovery(false);
+                  setCode("");
+                  setError(null);
+                }}
+                className="text-ops-muted hover:text-ops-ink"
+              >
+                Back
+              </button>
+            </div>
+          )}
         </form>
       </main>
     </div>

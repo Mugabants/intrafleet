@@ -14,6 +14,7 @@
     "lucide-react": "^0.460.0",
     "maplibre-gl": "^5.24.2",
     "next": "^15.5.31",
+    "qrcode.react": "^4.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
