@@ -172,11 +172,11 @@ SSH rule from the security group.
 
 Try these in order:
 
-1. **A recovery code.** On the sign-in page choose "Use a recovery code" and enter one of the saved codes. Then open
-   Admin > Admins > **New phone**, which takes a second recovery code.
-2. **A code by email.** On the sign-in page choose "Email me a code". This signs you in, but connecting a new phone still
-   takes a recovery code or step 3. It isn't offered right after a password reset by email, until you have signed in once
-   with the app or a recovery code.
+1. **A recovery code.** On the sign-in page choose "Use a recovery code" and enter one of the saved codes. Then press the
+   shield button and **Change phone or app**, which takes a second recovery code.
+2. **A code by email.** On the sign-in page choose "Email me a code". Then press the shield button, **Change phone or
+   app**, and "Email me a code" again. Emailed codes don't work right after a password reset by email, until you have
+   signed in once with the app or a recovery code.
 3. **Another Intrafleet admin.** Admin > Admins > **Reset two-step**. First make sure it's really them asking, for
    example by calling them. They sign in with their password and connect the new phone.
 4. **The server**, when there is no other admin:

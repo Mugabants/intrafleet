@@ -11,7 +11,7 @@ Multi-tenant fleet management built on top of [Traccar](https://www.traccar.org/
 - **Replay**: opens on a vehicle's last drive and plays its recorded path on the map; any earlier day can be picked.
 - **Alerts**: speeding, leaving or returning to a zone, and each town entered while outside every zone. Shown in the app and emailed.
 - **Dashboard**: overview, live fleet, replay, distance & speed, alerts, drivers, routes, maintenance, fuel, reports and analytics pages.
-- **Records (data entry)**: admins and fleet managers add and edit vehicles and drivers, assign drivers to vehicles (with history), and log refuels, maintenance jobs and other expenses. Viewers get read-only access.
+- **Fleet records (data entry)**: admins and fleet managers add and edit vehicles and drivers, assign drivers to vehicles (with history), and log refuels, maintenance jobs and other expenses. Viewers get read-only access.
 - **Trips**: dispatch plans trips, marks them started and arrived (with odometer and delivered/failed drops), or logs past ones. Routes and Analytics are worked out from these trips.
 - **Team and invitations**: company admins invite staff by email address and role. The one-time link is emailed to them, and shown to copy as well. The invitee picks a password (or uses an existing account) and is signed straight in. Admins can change roles and remove people; removal ends access at once.
 - **Multi-tenancy and RBAC**: every request is scoped to the caller's organisation. A request for another tenant's vehicle or device returns 404.
@@ -150,8 +150,8 @@ All settings live in `.env`; see [.env.example](.env.example) for the full list.
 
 ### Speed and zone alerts
 
-Each vehicle can have a speed limit, zones it must stay inside, and up to 10 email addresses (Records → Vehicles →
-Alerts; company admins only). Zones are circles (a centre point and a radius) made under Records → Zones. Two
+Each vehicle can have a speed limit, zones it must stay inside, and up to 10 email addresses (Fleet → Vehicles →
+Alerts; company admins only). Zones are circles (a centre point and a radius) made under Fleet → Zones. Two
 readings in a row outside a zone raise a "Left <zone>" alert and email; two back inside raise "Back in <zone>". While the vehicle is outside all its
 zones, each town it enters raises "Entered <town>".
 Alerts show on the Alerts page, on the header bell, and as a pop-up while the app is open.

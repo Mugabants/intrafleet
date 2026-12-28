@@ -8,6 +8,18 @@ The positions came from a simulated tracker feed, and the app worked out the ale
 would for real trackers. No emails were sent. Every other figure is worked out from the records in the database, except
 idle time on the Fuel page, which is sample data.
 
+The menu was made shorter on 28 December 2026, so it looks different in the pictures. It now has six entries, and the
+pages below are tabs inside them:
+
+- **Overview**
+- **Tracking**: Live map, Replay, Distance & speed
+- **Alerts**
+- **Fleet**: Vehicles, Drivers, Trips, Maintenance, Fuel, Expenses, Zones
+- **Reports**: Report, Analytics
+- **Team** (admins)
+
+A number next to **Fleet** counts drivers, trips and vehicles needing attention, and the tabs show which.
+
 To try the app locally, see [Run it yourself](#run-it-yourself) at the end.
 
 ## Contents
@@ -164,8 +176,9 @@ Below: on-time rate per driver and distance per vehicle over the last 30 days.
 
 ![Records: vehicles](screenshots/14-records-vehicles.png)
 
-Where the team enters and corrects data, one tab per record type: **Vehicles** (with a driver picker on every
-row, so assigning someone is one click), **Zones**, **Drivers**, **Trips**, **Fuel**, **Maintenance** and **Expenses**.
+Where the team enters and corrects data, under **Fleet**. **Vehicles** has a driver picker on every row, so assigning
+someone is one click. **Zones** and **Expenses** have their own tabs. For drivers, trips, fuel and maintenance, the tab
+opens the summary, and a button there opens the records.
 Assignment history is kept, and a driver holds one vehicle at a time.
 
 ![Setting a vehicle's speed limit, zones and alert addresses](screenshots/15-vehicle-alerts.png)
@@ -179,8 +192,8 @@ A zone is a circle: a centre point and a radius. One zone can be used for many v
 
 ![Records: trips](screenshots/17-records-trips.png)
 
-The Trips tab lists every trip from the last 100 days and ahead, with the same Start, Arrived, Edit and
-Cancel actions as the Routes page.
+**All trips** on the Trips tab lists every trip from the last 100 days and ahead, with the same Start, Arrived, Edit and
+Cancel actions as the summary.
 
 ## 14. Team and invitations
 
@@ -214,7 +227,7 @@ that client sees it, with a banner, and anything changed there is logged under t
 client's vehicle, moved or unassigned. A client never sees a tracker's history from before they got it.
 
 The third tab, **Admins**, invites and removes other Intrafleet admins. It also shows who has two-step sign-in set up,
-resets it for someone who lost their phone, and moves yours to a new phone. **Reset password** emails another admin a link.
+and resets it for someone who lost their phone. **Reset password** emails another admin a link.
 For a client's staff, use **View as client** and open the client's Team page.
 
 Intrafleet admins sign in with their password and a code from an authenticator app. They connect the app the first time
@@ -224,6 +237,9 @@ sends one by email instead.
 The code box signs in as soon as it has six digits. Phones and password managers that hold the code, such as Apple's
 Passwords app, offer to fill it in. With an app that only copies codes, such as Google Authenticator, copy the code and
 press **Paste**.
+
+The shield button, next to **Sign out**, opens your own two-step sign-in. There you connect a new phone or another app, and
+get new recovery codes. Each change takes a code from the app, a recovery code, or your password and a code by email.
 
 ## Who can do what
 

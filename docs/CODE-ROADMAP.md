@@ -234,7 +234,7 @@ Every path starts with `/api/v1`. With the backend running on your PC, http://lo
 | File | Covers | Lowest role that can make changes |
 | --- | --- | --- |
 | [api/routes.py](../backend/app/api/routes.py) | `/auth/*`, `/fleet/live`, `/fleet/trails`, list, add and remove vehicles, add fuel | company admin (vehicles), fleet manager (fuel) |
-| [api/two_step.py](../backend/app/api/two_step.py) | `/auth/two-step/*`: connecting an authenticator app, or a new phone | Intrafleet admin |
+| [api/two_step.py](../backend/app/api/two_step.py) | `/auth/two-step/*`: connecting an authenticator app or a new phone, and new recovery codes | Intrafleet admin |
 | [api/password_reset.py](../backend/app/api/password_reset.py) | `/auth/forgot-password` and `/auth/reset-password`. The buttons for admins are in `api/team.py` and `api/platform.py` | no sign-in needed |
 | [api/records.py](../backend/app/api/records.py) | Drivers, vehicle edits, speed limits, driver assignment, fuel log, maintenance, expenses | fleet manager; company admin for speed limits |
 | [api/trips.py](../backend/app/api/trips.py) | Plan, start, finish and cancel trips | fleet manager |
@@ -392,6 +392,7 @@ flowchart TD
 | [lib/ops/fleetRecords.ts](../frontend/src/lib/ops/fleetRecords.ts) | Combines records into service status, licence checks, spending, KPIs and the needs-attention list |
 | [lib/usage.ts](../frontend/src/lib/usage.ts) | Hooks for distance figures and replay |
 | [components/ops/AppShell.tsx](../frontend/src/components/ops/AppShell.tsx) | Sidebar, search, theme, bell, and the "viewing as client" banner |
+| [components/ops/sections.tsx](../frontend/src/components/ops/sections.tsx) | Which pages share a sidebar entry (Tracking, Fleet, Reports), their tabs and the breadcrumb |
 | [components/FleetMap.tsx](../frontend/src/components/FleetMap.tsx), [ReplayMap.tsx](../frontend/src/components/ReplayMap.tsx) | The two MapLibre maps |
 | [components/fleet.tsx](../frontend/src/components/fleet.tsx) | Vehicle list, the details panel, and its phone version |
 | [components/ops/ui.tsx](../frontend/src/components/ops/ui.tsx), [charts.tsx](../frontend/src/components/ops/charts.tsx), [records/form.tsx](../frontend/src/components/records/form.tsx) | Shared building blocks: panels, tables, hand-drawn SVG charts, form fields |
@@ -444,7 +445,11 @@ invitation to a client's team, because that would sign them in without the code.
 
 **A code by email** replaces the app when an admin can't open it: `/auth/login/email-code` checks the password and sends
 one. Reset links go to the same inbox, so a password chosen through a link sets `users.password_by_link`, and emailed
-codes are refused until the app or a recovery code has been used once. An emailed code can't connect a new phone either.
+codes are refused until the app or a recovery code has been used once.
+
+**Changing two-step sign-in** (`/two-step`, the shield button) always takes a code, so a stolen session isn't enough. A
+code can come by email here too, after the password is typed again. Codes for signing in and for changes don't work for
+each other. Connecting a phone emails the owner.
 
 **A new password through a link.** Using a link sets the password, ends every session and cancels the person's other
 links, but signs nobody in, so an Intrafleet admin still needs their code. `/auth/forgot-password` gives the same answer
@@ -531,7 +536,7 @@ Breaking one of these causes a security hole or wrong figures, often without an 
 | Add a kind of alert | A rule, a call to it from a runner, then `lib/alerts.ts`, `Notifications.tsx` and the Alerts page |
 | Change what counts as moving | The constants at the top of `traccar/normalise.py`. This affects live status **and** distance |
 | Change how distance is worked out | `usage/tracks.py`. Only the last 7 days or so are recalculated; older days keep their figures |
-| Add a page | A folder in `app/dashboard/`, plus `nav` and `TITLES` in `AppShell.tsx` |
+| Add a page | A folder in `app/dashboard/`, plus a tab in `SECTIONS` (`sections.tsx`), or `nav` in `AppShell.tsx` and `ALONE` in `sections.tsx` for its own sidebar entry |
 | Update road or town names | `scripts/build_roads.py` or `scripts/build_places.py`, see [DEPLOY.md](DEPLOY.md#road-and-town-names) |
 | Add a setting | `core/config.py` and `.env.example` |
 | Add a client's towns as zones | `scripts/add_zim_towns.py` |
@@ -581,7 +586,7 @@ email. The frontend has type checking and a test of its security headers; the pa
 | Permissions | `test_tenant_isolation.py`, `test_platform.py`, `test_team.py` |
 | Sign-in and sessions | `test_sign_in_limits.py`, `test_sign_in_timing.py`, `test_sessions.py`, `test_tokens.py`, `test_throttle.py` |
 | Password links | `test_password_reset.py`, `test_invite_mail.py` |
-| Two-step sign-in | `test_two_step.py`, `test_email_code.py`, `test_authenticator_codes.py` |
+| Two-step sign-in | `test_two_step.py`, `test_email_code.py`, `test_two_step_changes.py`, `test_authenticator_codes.py` |
 | Request limits and start-up checks | `test_request_limits.py`, `test_production_settings.py` |
 | Alerts | `test_speeding.py`, `test_geofence.py`, `test_towns.py`, `test_speed_runner.py`, `test_zone_runner.py` |
 | Distance and replay | `test_tracks.py`, `test_usage.py` |
