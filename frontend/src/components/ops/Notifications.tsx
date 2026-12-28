@@ -1,8 +1,8 @@
 "use client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { alertHeadline, type AlertRow } from "@/lib/alerts";
+import { alertHeadline, type AlertRow, useMarkSeen } from "@/lib/alerts";
 import { api } from "@/lib/api";
 import { ago } from "@/lib/format";
 import { IconAlert, IconBell, IconClose } from "./icons";
@@ -17,21 +17,6 @@ function useOpenAlerts() {
     queryFn: () => api<AlertRow[]>(`/alerts?status=open&limit=${LIMIT}`),
     refetchInterval: POLL_MS,
     retry: false,
-  });
-}
-
-/** Marks one alert seen, or every open one up to a time. Alerts that arrive after that time stay open. */
-function useMarkSeen() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (what: { id: string } | { through: string }) =>
-      "id" in what
-        ? api<unknown>(`/alerts/${what.id}/seen`, { method: "POST" })
-        : api<unknown>("/alerts/seen", { method: "POST", body: JSON.stringify(what) }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["alerts"] });
-      qc.invalidateQueries({ queryKey: ["alerts-count"] });
-    },
   });
 }
 
