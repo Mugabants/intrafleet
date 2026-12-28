@@ -19,6 +19,7 @@ from app.core.config import get_settings
 from app.core import password_reset, two_step
 from app.core.text import Litres, Money, OdometerKm, PricePerLitre, Registration
 from app.db import get_db
+from app.invite_mail import send_code
 from app.models import (FuelSource, FuelTransaction, Membership, Organization, RefreshToken, Role, User, Vehicle,
                         VehicleRoad)
 from app.places.lookup import load_places
@@ -62,7 +63,7 @@ class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=256)
     organization_id: uuid.UUID | None = None
-    code: str | None = Field(default=None, max_length=40)  # Intrafleet admins: from their app, or a recovery code
+    code: str | None = Field(default=None, max_length=40)  # Intrafleet admins: from their app or an email, or a recovery code
 
 
 class TokenOut(BaseModel):
@@ -78,28 +79,62 @@ def _check_code(db: Session, user: User, address: str, body: LoginIn) -> None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, CODE_REQUIRED)
     if not login_throttle.code_attempt(address, body.email):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, TOO_MANY_ATTEMPTS)
-    how = two_step.use_code(db, user, body.code)
+    how = two_step.use_code(db, user, body.code) or ("email" if two_step.use_email_code(db, user, body.code) else None)
     who = Principal(user.id, None, Role.super_admin)
     if how is None:
         audit(db, who, "two_step_wrong_code")
         db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "That code is wrong or already used. Enter the next one.")
     login_throttle.code_ok(address, body.email)
-    if how == "recovery":
-        audit(db, who, "two_step_recovery_code_used")
+    if how != "email":
+        user.password_by_link = False  # it's really them, so codes may come by email again
+    if how != "app":
+        audit(db, who, f"two_step_{how}_code_used")
+
+
+def _right_password(db: Session, address: str, email: str, password: str) -> User:
+    """The first step of signing in, with its limits."""
+    if not login_throttle.sign_in_attempt(address, email):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, TOO_MANY_ATTEMPTS)
+    user = db.scalar(select(User).where(func.lower(User.email) == email.lower()))
+    # unknown user, switched-off account and wrong password: same error, same time
+    if not verify_password(password, user.password_hash if user is not None and user.is_active else None):
+        audit(db, None, "login_failed", detail={"email_hash_hint": email[:1] + "***"})
+        db.commit()
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
+    return user
+
+
+class EmailCodeIn(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=256)
+
+
+@router.post("/auth/login/email-code", status_code=204, tags=["auth"])
+def email_code(body: EmailCodeIn, request: Request, db: Session = Depends(get_db)):
+    """Email a sign-in code to an Intrafleet admin who can't open their app. It takes the right password first."""
+    address = request.client.host if request.client else "?"
+    user = _right_password(db, address, body.email, body.password)
+    login_throttle.password_ok(address, body.email)
+    if not (user.is_super_admin and user.mfa_secret):
+        raise HTTPException(409, "This account doesn't use sign-in codes")
+    if user.password_by_link:
+        raise HTTPException(409, "Your password was just reset by email, so this code can't come by email too. "
+                                 "Use your authenticator app or a recovery code, or ask another Intrafleet admin.")
+    if not login_throttle.attempt([(f"email-code:{user.id}", 5, 3600)]):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, TOO_MANY_ATTEMPTS)
+    code = two_step.new_email_code(db, user)
+    audit(db, Principal(user.id, None, Role.super_admin), "two_step_email_code_sent")
+    to, name = user.email, user.full_name
+    db.commit()  # before the email, so the code in it always works
+    if send_code(email=to, name=name, code=code, minutes=two_step.EMAIL_CODE_MINUTES) != "sent":
+        raise HTTPException(503, "The email couldn't be sent. Try again in a few minutes, or use a recovery code.")
 
 
 @router.post("/auth/login", response_model=TokenOut, tags=["auth"])
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     address = request.client.host if request.client else "?"
-    if not login_throttle.sign_in_attempt(address, body.email):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, TOO_MANY_ATTEMPTS)
-    user = db.scalar(select(User).where(func.lower(User.email) == body.email.lower()))
-    # unknown user, switched-off account and wrong password: same error, same time
-    if not verify_password(body.password, user.password_hash if user is not None and user.is_active else None):
-        audit(db, None, "login_failed", detail={"email_hash_hint": body.email[:1] + "***"})
-        db.commit()
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
+    user = _right_password(db, address, body.email, body.password)
     if user.is_super_admin and user.mfa_secret:
         _check_code(db, user, address, body)
     login_throttle.sign_in_ok(address, body.email)

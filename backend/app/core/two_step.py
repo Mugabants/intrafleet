@@ -1,14 +1,19 @@
 """Two-step sign-in for Intrafleet admins: codes from an authenticator app (TOTP, RFC 6238) and recovery codes.
 
 It is on when `User.mfa_secret` is set. A secret that isn't confirmed yet waits in `mfa_pending_secret`, so a phone
-being replaced keeps working until the new one does."""
+being replaced keeps working until the new one does.
+
+Someone who can't open their app can get a code by email. Password reset links go to the same inbox, so after a reset
+the next sign-in takes the app or a recovery code (`User.password_by_link`): the inbox alone never opens an account."""
 from __future__ import annotations
 
 import base64
 import hmac
 import re
 import secrets
+import uuid
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 from urllib.parse import quote, urlencode
 
@@ -16,10 +21,11 @@ from sqlalchemy import delete, or_, update
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_refresh
-from app.models import RecoveryCode, User
+from app.models import EmailCode, RecoveryCode, User
 
 STEP_SECONDS = 30
 RECOVERY_CODES = 10
+EMAIL_CODE_MINUTES = 10
 
 
 def current_step() -> int:
@@ -66,6 +72,33 @@ def use_code(db: Session, user: User, typed: str) -> Literal["app", "recovery"] 
     return "recovery" if spent.rowcount == 1 else None
 
 
+def new_email_code(db: Session, user: User) -> str:
+    """A code to email. It replaces the one before. The caller commits."""
+    cancel_email_code(db, user.id)
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    db.add(EmailCode(user_id=user.id, code_hash=_email_hash(user, code),
+                     expires_at=datetime.now(timezone.utc) + timedelta(minutes=EMAIL_CODE_MINUTES)))
+    return code
+
+
+def use_email_code(db: Session, user: User, typed: str) -> bool:
+    """Spend an emailed code, for signing in only: use_code() guards the change to another phone."""
+    if user.password_by_link:
+        return False
+    spent = db.execute(delete(EmailCode).where(EmailCode.user_id == user.id,
+                                               EmailCode.code_hash == _email_hash(user, tidy(typed)),
+                                               EmailCode.expires_at > datetime.now(timezone.utc)))
+    return spent.rowcount == 1
+
+
+def cancel_email_code(db: Session, user_id: uuid.UUID) -> None:
+    db.execute(delete(EmailCode).where(EmailCode.user_id == user_id))
+
+
+def _email_hash(user: User, code: str) -> str:
+    return hash_refresh(f"{user.id}:{code}")
+
+
 def new_recovery_codes(db: Session, user: User) -> list[str]:
     """Replace this person's recovery codes. Only their hashes are kept, so this is the one time they can be shown."""
     db.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user.id))
@@ -80,4 +113,6 @@ def new_recovery_codes(db: Session, user: User) -> list[str]:
 def forget(db: Session, user: User) -> None:
     """Turn it off: the next sign-in needs only the password, and an admin then has to set it up again."""
     user.mfa_secret = user.mfa_pending_secret = user.mfa_last_step = None
+    user.password_by_link = False
+    cancel_email_code(db, user.id)
     db.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user.id))

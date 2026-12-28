@@ -1,4 +1,4 @@
-"""The emails that carry a one-time link: invitations and password resets."""
+"""The emails that carry a one-time link or code: invitations, password resets and sign-in codes."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -29,3 +29,13 @@ def send_reset(*, email: str, name: str | None, token: str, hours: int) -> str:
             "Don't forward it: anyone who has it can use your account.\n\n"
             "If you didn't expect this, you can ignore this email. Your password stays the same.\n")
     return send_email([email], "Choose a new Intrafleet password", body, sender="Intrafleet")
+
+
+def send_code(*, email: str, name: str | None, code: str, minutes: int) -> str:
+    """Returns the mailer's status, like send_invite."""
+    name = " ".join((name or "").split())
+    body = (f"Hello{' ' + name if name else ''},\n\n"
+            f"Your Intrafleet sign-in code is {code}\n\n"
+            f"It works once, for {minutes} minutes. Never give it to anyone, whoever they say they are.\n\n"
+            "If you aren't signing in right now, someone knows your password. Change it straight away.\n")
+    return send_email([email], "Your Intrafleet sign-in code", body, sender="Intrafleet")

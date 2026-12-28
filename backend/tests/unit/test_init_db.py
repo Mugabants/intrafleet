@@ -130,7 +130,7 @@ def test_upgrade_adds_two_step_columns(tmp_path):
     with eng.begin() as c:
         c.exec_driver_sql("CREATE TABLE users (id CHAR(32) PRIMARY KEY, mfa_secret VARCHAR(64), "
                           "must_change_password BOOLEAN)")
-    assert upgrade(eng) == ["users.mfa_pending_secret", "users.mfa_last_step"]
+    assert upgrade(eng) == ["users.mfa_pending_secret", "users.mfa_last_step", "users.password_by_link"]
 
 
 def test_reset_two_step_from_the_server(tmp_path, capsys):

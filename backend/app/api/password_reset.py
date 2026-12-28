@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import Principal, audit
 from app.api.routes import TOO_MANY_ATTEMPTS
-from app.core import password_reset as links
+from app.core import password_reset as links, two_step
 from app.core.security import hash_password, login_throttle
 from app.core.sessions import end_all_sessions
 from app.db import get_db
@@ -70,6 +70,8 @@ def reset_password(body: ResetIn, request: Request, db: Session = Depends(get_db
         raise HTTPException(404, GONE)
     user.password_hash = hash_password(body.new_password)
     user.must_change_password = False
+    user.password_by_link = True  # so an Intrafleet admin's code can't come from the same inbox
+    two_step.cancel_email_code(db, user.id)
     end_all_sessions(db, user.id)
     audit(db, None, "password_reset", "user", str(user.id))
     db.commit()

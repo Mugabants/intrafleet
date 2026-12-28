@@ -84,6 +84,8 @@ class User(UUIDPk, Stamped, Base):
     mfa_secret: Mapped[str | None] = mapped_column(String(64), nullable=True)
     mfa_pending_secret: Mapped[str | None] = mapped_column(String(64), nullable=True)  # shown, not confirmed yet
     mfa_last_step: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the last code used, so none works twice
+    # the password was chosen through an emailed link, and no app or recovery code was used since (core/two_step.py)
+    password_by_link: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class PasswordReset(UUIDPk, Stamped, Base):
@@ -99,6 +101,14 @@ class RecoveryCode(UUIDPk, Stamped, Base):
     __tablename__ = "recovery_codes"
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
     code_hash: Mapped[str] = mapped_column(String(64), unique=True)
+
+
+class EmailCode(UUIDPk, Stamped, Base):
+    """A sign-in code sent by email. One per person: a new one replaces it, and it is deleted when used."""
+    __tablename__ = "email_codes"
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), unique=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Membership(UUIDPk, Stamped, Base):
