@@ -86,6 +86,14 @@ class User(UUIDPk, Stamped, Base):
     mfa_last_step: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the last code used, so none works twice
 
 
+class PasswordReset(UUIDPk, Stamped, Base):
+    """A one-time link for choosing a new password. Only a hash of the token is stored; the row goes when it's used."""
+    __tablename__ = "password_resets"
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class RecoveryCode(UUIDPk, Stamped, Base):
     """A one-time code for signing in without the phone. Deleted when used."""
     __tablename__ = "recovery_codes"

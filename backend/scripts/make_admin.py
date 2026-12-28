@@ -33,6 +33,7 @@ def main(argv: list[str], engine=None) -> int:
     from sqlalchemy.orm import Session
 
     from app.api.team import INVITE_DAYS
+    from app.core.password_reset import cancel_links
     from app.core.security import new_refresh_token
     from app.init_db import upgrade
     from app.models import Base, PlatformInvitation, User
@@ -53,6 +54,7 @@ def main(argv: list[str], engine=None) -> int:
                   f"and become an Intrafleet admin (it works once):\n\n  {invite_link(raw)}\n")
             return 0
         user.is_super_admin = True
+        cancel_links(db, user.id)  # their client's admin may have seen one
         db.commit()
     print(f"{email} is now an Intrafleet admin.")
     return 0

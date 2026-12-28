@@ -155,5 +155,10 @@ class LoginThrottle:
         self.reset(self._pair(address, email))
         self._known.add((address, email.lower()))
 
+    def password_was_reset(self, address: str, email: str) -> None:
+        """Guesses at the old password no longer matter, so they shouldn't keep the owner out."""
+        self.reset(self._pair(address, email))
+        self.reset(f"account:{email.lower()}")
+
 
 login_throttle = LoginThrottle()

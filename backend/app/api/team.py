@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import Principal, audit, tenant
+from app.core import password_reset
 from app.core.security import (create_access_token, hash_password, hash_refresh, login_throttle, new_refresh_token,
                                verify_password)
 from app.core.sessions import end_all_sessions, start_session
@@ -101,6 +102,22 @@ def remove_member(user_id: uuid.UUID, p: Principal = Depends(tenant(ADMIN)), db:
         end_all_sessions(db, user_id)
     audit(db, p, "member_remove", "user", str(user_id))
     db.commit()
+
+
+@router.post("/team/members/{user_id}/reset-password", status_code=201, tags=["team"])
+def reset_member_password(user_id: uuid.UUID, p: Principal = Depends(tenant(ADMIN)), db: Session = Depends(get_db)):
+    """Send someone a link to choose a new password. Their old one works until they use it."""
+    from app.api.password_reset import send_link_from_admin  # it needs api.routes, which loads before this file
+
+    if user_id == p.user_id:
+        raise HTTPException(409, "To change your own password, sign out and choose \"Forgot password?\"")
+    _member(db, p, user_id)
+    user = db.get(User, user_id)
+    if not user.is_active:
+        raise HTTPException(409, "This account is switched off")
+    elsewhere = db.scalar(select(Membership.id).where(Membership.user_id == user_id,
+                                                      Membership.organization_id != p.org_id))
+    return send_link_from_admin(db, p, user, not user.is_super_admin and (p.as_admin or elsewhere is None))
 
 
 # ---------- invitations (admin side) ----------
@@ -218,6 +235,8 @@ def accept_invite(token: str, body: AcceptIn, request: Request, response: Respon
             db.add(Membership(user_id=user.id, organization_id=inv.organization_id, role=inv.role))
         org_id, role = inv.organization_id, inv.role
     inv.accepted_at = _now()
+    # an admin of their other client may have seen a reset link, and it must not open this one too
+    password_reset.cancel_links(db, user.id)
     raw = start_session(db, user.id)
     audit(db, Principal(user.id, org_id, role), "admin_invite_accept" if platform else "invite_accept",
           "invitation", str(inv.id))

@@ -16,7 +16,7 @@ from app.api.records import _bump_odometer, add_vehicle, check_fuel_refs, close_
 from app.core.security import create_access_token, hash_password, hash_refresh, login_throttle, verify_password
 from app.core.sessions import end_all_sessions, end_copied_session, family_of, start_session, use_token
 from app.core.config import get_settings
-from app.core import two_step
+from app.core import password_reset, two_step
 from app.core.text import Litres, Money, OdometerKm, PricePerLitre, Registration
 from app.db import get_db
 from app.models import (FuelSource, FuelTransaction, Membership, Organization, RefreshToken, Role, User, Vehicle,
@@ -245,6 +245,7 @@ def change_password(body: PasswordChangeIn, p: Principal = Depends(get_principal
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choose a password different from the current one")
     user.password_hash = hash_password(body.new_password)
     user.must_change_password = False
+    password_reset.cancel_links(db, user.id)
     end_all_sessions(db, user.id)  # whoever knew the old password is signed out; this browser gets a new session
     raw = start_session(db, user.id)
     audit(db, p, "password_change", "user", str(user.id))

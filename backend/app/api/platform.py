@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import Principal, audit, platform_admin
+from app.api.password_reset import send_link_from_admin
 from app.api.records import REGISTRATION_TAKEN, add_vehicle
 from app.api.team import INVITE_DAYS
 from app.core import two_step
@@ -339,3 +340,14 @@ def reset_two_step(user_id: uuid.UUID, p: Principal = Depends(platform_admin), d
     end_all_sessions(db, user.id)
     audit(db, p, "two_step_reset", "user", str(user.id))
     db.commit()
+
+
+@router.post("/admins/{user_id}/reset-password", status_code=201)
+def reset_admin_password(user_id: uuid.UUID, p: Principal = Depends(platform_admin), db: Session = Depends(get_db)):
+    """Email another admin a link to choose a new password. The link itself is never shown to whoever asks for it."""
+    if user_id == p.user_id:
+        raise HTTPException(409, "To change your own password, sign out and choose \"Forgot password?\"")
+    user = db.get(User, user_id)
+    if user is None or not user.is_super_admin or not user.is_active:
+        raise HTTPException(404, "Admin not found")
+    return send_link_from_admin(db, p, user, may_see_link=False)

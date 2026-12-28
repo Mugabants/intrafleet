@@ -42,3 +42,11 @@ def test_name_is_optional(outbox):
 def test_line_breaks_in_names_cannot_break_the_subject(outbox):
     send(organization="Zim\r\nBcc: x@evil.io")
     assert outbox[0]["subject"] == "Invitation to join Zim Bcc: x@evil.io"
+
+
+def test_reset_email_has_the_link_and_how_long_it_works(outbox):
+    assert invite_mail.send_reset(email="rudo@zim.co.zw", name="Rudo\r\nM", token="tok-9", hours=1) == "sent"
+    mail = outbox[0]
+    assert mail["to"] == ["rudo@zim.co.zw"] and mail["sender"] == "Intrafleet"
+    assert "https://app.example.com/reset-password/tok-9\n" in mail["body"]
+    assert mail["body"].startswith("Hello Rudo M,\n") and "expires in 1 hour." in mail["body"]

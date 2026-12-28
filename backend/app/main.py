@@ -14,6 +14,7 @@ from app.api.team import router as team_router
 from app.api.platform import router as platform_router
 from app.api.trips import router as trips_router
 from app.api.two_step import router as two_step_router
+from app.api.password_reset import router as password_reset_router
 from app.api.usage import router as usage_router
 from app.alerts.runner import run_forever
 from app.core.config import get_settings
@@ -53,6 +54,7 @@ app.add_middleware(
 app.include_router(router, prefix="/api/v1")
 app.include_router(records_router, prefix="/api/v1")
 app.include_router(two_step_router, prefix="/api/v1")
+app.include_router(password_reset_router, prefix="/api/v1")
 app.include_router(team_router, prefix="/api/v1")
 app.include_router(trips_router, prefix="/api/v1")
 app.include_router(platform_router, prefix="/api/v1")
