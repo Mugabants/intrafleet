@@ -2,10 +2,12 @@
 The figures come from vehicle_days (see app.usage.runner); only the replay asks Traccar."""
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.encoders import jsonable_encoder
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -15,10 +17,15 @@ from app.db import get_db
 from app.models import Driver, Organization, UsageWatch, Vehicle, VehicleDay
 from app.traccar.client import TraccarClient, TraccarError
 from app.traccar.normalise import normalise_position
-from app.usage.runner import day_bounds, org_zone, tracked_since, utc
+from app.usage.runner import RECHECK, day_bounds, org_zone, tracked_since, utc
+from app.usage.saved import Saved
 from app.usage.tracks import MIN_DRIVE_KM, Totals, drives
 
 router = APIRouter(tags=["usage"])
+
+# The drives of finished days, as JSON text: a day of thousands of positions takes about half a second to fetch and work
+# out. Kept no longer than the daily figures go without a recheck, so positions a tracker sends late show up in both.
+_finished_days = Saved(limit=64, seconds=RECHECK.total_seconds())  # a long day is about 250 KB
 
 
 def _add(rows: list[VehicleDay]) -> Totals:
@@ -107,17 +114,29 @@ async def replay(vehicle_id: uuid.UUID, day: date | None = None, p: Principal = 
     start, end = max(day_start, since), min(day_end, now)
     if start >= end:
         return out
+    finished, key = day_end <= now, (v.id, v.traccar_device_id, start, end)
+    text = _finished_days.get(key) if finished else None
+    if text is None:
+        text = json.dumps(await _drives(v.traccar_device_id, start, end, day_end), separators=(",", ":"))
+        if finished:
+            _finished_days.put(key, text)
+    del out["drives"]
+    # the drives are JSON already: put them in as they are
+    head = json.dumps(jsonable_encoder(out), separators=(",", ":"))
+    return Response(f'{head[:-1]},"drives":{text}}}', media_type="application/json")
+
+
+async def _drives(device_id: int, start: datetime, end: datetime, day_end: datetime) -> list[dict]:
     client = TraccarClient()
     try:
-        rows = await client.route([v.traccar_device_id], start, end)
+        rows = await client.route([device_id], start, end)
     except TraccarError as e:
         raise HTTPException(502, str(e))
     finally:
         await client.aclose()
     history = [x for x in map(normalise_position, rows)
-               if x and x.device_id == v.traccar_device_id and x.fix_time is not None and start <= x.fix_time < day_end]
-    out["drives"] = [{
+               if x and x.device_id == device_id and x.fix_time is not None and start <= x.fix_time < day_end]
+    return [{
         "start": d.start.isoformat(), "end": d.end.isoformat(), **_figures(d.totals),
         "points": [[round(x.lon, 6), round(x.lat, 6), round(x.speed_kmh, 1), int(x.at.timestamp()), x.course]
                    for x in d.points]} for d in drives(history)]
-    return out

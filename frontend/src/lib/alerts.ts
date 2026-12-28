@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 
 export type AlertRow = {
@@ -19,6 +19,33 @@ export type AlertRow = {
   started_at: string | null;
   created_at: string;
 };
+
+/** The Alerts page's list. */
+export const useAlertList = (view: "Open" | "All") =>
+  useQuery({
+    queryKey: ["alerts", view],
+    queryFn: () => api<AlertRow[]>(`/alerts?status=${view === "Open" ? "open" : "all"}&limit=200`),
+    refetchInterval: 30_000,
+  });
+
+export const BELL_LIMIT = 20;
+/** The newest open alerts, for the bell and pop-ups. */
+export const useBellAlerts = () =>
+  useQuery({
+    queryKey: ["alerts", "bell"],
+    queryFn: () => api<AlertRow[]>(`/alerts?status=open&limit=${BELL_LIMIT}`),
+    refetchInterval: 15_000,
+    retry: false,
+  });
+
+/** How many alerts are open, for the menu. */
+export const useOpenAlertCount = () =>
+  useQuery({
+    queryKey: ["alerts-count"],
+    queryFn: () => api<{ open: number }>("/alerts/count"),
+    refetchInterval: 30_000,
+    retry: false,
+  });
 
 /** One-line summary of an alert, for the bell, pop-ups and this page. */
 export function alertHeadline(a: AlertRow): string {

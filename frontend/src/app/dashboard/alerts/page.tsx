@@ -1,11 +1,9 @@
 "use client";
-import { type AlertRow, useMarkSeen } from "@/lib/alerts";
-import { useQuery } from "@tanstack/react-query";
+import { type AlertRow, useAlertList, useMarkSeen } from "@/lib/alerts";
 import Link from "next/link";
 import { useState } from "react";
 import { ErrorNote, RowButton } from "@/components/records/form";
 import { Empty, PageHeader, Panel, Pill, Segmented, Table, Td, type Tone } from "@/components/ops/ui";
-import { api } from "@/lib/api";
 
 
 
@@ -20,11 +18,7 @@ const VIEWS = ["Open", "All"] as const;
 
 export default function AlertsPage() {
   const [view, setView] = useState<(typeof VIEWS)[number]>("Open");
-  const alerts = useQuery({
-    queryKey: ["alerts", view],
-    queryFn: () => api<AlertRow[]>(`/alerts?status=${view === "Open" ? "open" : "all"}&limit=200`),
-    refetchInterval: 30_000,
-  });
+  const alerts = useAlertList(view);
   const seen = useMarkSeen();
   const rows = alerts.data ?? [];
   const newestOpen = rows.find((a) => a.status === "open");

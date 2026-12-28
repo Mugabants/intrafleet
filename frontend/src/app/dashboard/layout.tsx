@@ -1,12 +1,17 @@
 "use client";
-import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { LogoMark } from "@/components/Logo";
 import AppShell from "@/components/ops/AppShell";
+import EarlyRequests from "@/components/ops/EarlyRequests";
 import { ApiError, hasToken, restoreSession, PASSWORD_CHANGE_REQUIRED } from "@/lib/api";
 import { useLiveFleet } from "@/lib/ops/useOps";
 
-function Gate({ children }: { children: ReactNode }) {
+const MapCode = dynamic(() => import("@/components/ops/MapCode"));
+const MAP_PAGES = ["/dashboard", "/dashboard/live", "/dashboard/replay"];
+
+function Gate({ pathname, children }: { pathname: string; children: ReactNode }) {
   const router = useRouter();
   const live = useLiveFleet();
   useEffect(() => {
@@ -22,6 +27,7 @@ function Gate({ children }: { children: ReactNode }) {
           <LogoMark size={42} animated base={false} />
         </span>
         Loading your fleet…
+        <EarlyRequests pathname={pathname} />
       </div>
     );
   }
@@ -43,18 +49,23 @@ function Gate({ children }: { children: ReactNode }) {
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname() ?? "";
   // After a reload the access token is gone; get a new one from the sign-in cookie before loading data.
   const [authed, setAuthed] = useState(hasToken);
   useEffect(() => {
     if (authed) return;
     restoreSession().then((ok) => (ok ? setAuthed(true) : router.replace("/login")));
   }, [authed, router]);
-  if (!authed) {
-    return (
-      <div className="ops-root flex min-h-dvh items-center justify-center font-ops text-sm text-ops-muted" aria-busy="true">
-        Signing you in…
-      </div>
-    );
-  }
-  return <Gate>{children}</Gate>;
+  return (
+    <>
+      {MAP_PAGES.includes(pathname) && <MapCode />}
+      {authed ? (
+        <Gate pathname={pathname}>{children}</Gate>
+      ) : (
+        <div className="ops-root flex min-h-dvh items-center justify-center font-ops text-sm text-ops-muted" aria-busy="true">
+          Signing you in…
+        </div>
+      )}
+    </>
+  );
 }

@@ -1,7 +1,10 @@
 "use client";
 // Distance, speeds and recorded paths worked out by the server from the trackers' positions.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
+import { useMemo } from "react";
 import { api } from "./api";
+import { useVehicles } from "./records";
 
 type Figures = {
   distance_km: number;
@@ -41,6 +44,22 @@ export function useUsage(query: string, enabled = true) {
     refetchInterval: 60_000,
     placeholderData: keepPreviousData,
   });
+}
+
+/** The period the Distance & speed page opens on. */
+export const FIRST_PERIOD_DAYS = 7;
+export const FIRST_PERIOD_QUERY = `?days=${FIRST_PERIOD_DAYS}`;
+
+const VEHICLE_ID = /^[0-9a-f-]{36}$/i;
+/** What the Replay page's address asks for (?v=vehicle&d=day). Without a vehicle, or with one that isn't on the list:
+ *  the first with a tracker. While the list loads, the address is taken at its word, so its replay can load meanwhile. */
+export function useReplayChoice() {
+  const params = useSearchParams();
+  const all = useVehicles();
+  const vehicles = useMemo(() => (all.data ?? []).filter((v) => v.traccar_device_id != null), [all.data]);
+  const wanted = params?.get("v");
+  const known = all.data ? vehicles.some((v) => v.id === wanted) : VEHICLE_ID.test(wanted ?? "");
+  return { all, vehicles, vehicleId: wanted && known ? wanted : vehicles[0]?.id ?? null, day: params?.get("d") ?? null };
 }
 
 /** Without a day: the last day the vehicle was driven. */

@@ -1,28 +1,15 @@
 "use client";
-import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { alertHeadline, type AlertRow, useMarkSeen } from "@/lib/alerts";
-import { api } from "@/lib/api";
+import { BELL_LIMIT, alertHeadline, type AlertRow, useBellAlerts, useMarkSeen } from "@/lib/alerts";
 import { ago } from "@/lib/format";
 import { IconAlert, IconBell, IconClose } from "./icons";
 
-const POLL_MS = 15_000;
 const TOAST_MS = 12_000;
-const LIMIT = 20;
-
-function useOpenAlerts() {
-  return useQuery({
-    queryKey: ["alerts", "bell"],
-    queryFn: () => api<AlertRow[]>(`/alerts?status=open&limit=${LIMIT}`),
-    refetchInterval: POLL_MS,
-    retry: false,
-  });
-}
 
 /** Header bell: open alerts with a drop-down, plus a link to the other urgent items. */
 export function NotificationBell({ urgent }: { urgent: number }) {
-  const alerts = useOpenAlerts();
+  const alerts = useBellAlerts();
   const seen = useMarkSeen();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -64,7 +51,7 @@ export function NotificationBell({ urgent }: { urgent: number }) {
           <div className="flex items-center justify-between border-b border-ops-line px-4 py-3">
             <span className="text-[14px] font-semibold text-ops-ink">Notifications</span>
             <span className="flex items-center gap-3 text-[12px] text-ops-muted">
-              {rows.length === LIMIT ? `${LIMIT}+` : rows.length} open
+              {rows.length === BELL_LIMIT ? `${BELL_LIMIT}+` : rows.length} open
               {newest && (
                 <button type="button" onClick={() => seen.mutate({ through: newest.created_at })} disabled={seen.isPending} className="font-semibold text-ops-blue hover:underline disabled:opacity-50">
                   Mark all as seen
@@ -110,7 +97,7 @@ export function NotificationBell({ urgent }: { urgent: number }) {
 
 /** Pops up in the corner when a new alert arrives while the app is open. Alerts already open when the page loads don't pop up. */
 export function AlertToasts() {
-  const alerts = useOpenAlerts();
+  const alerts = useBellAlerts();
   const known = useRef<Set<string> | null>(null);
   const newest = useRef(0);
   const [toasts, setToasts] = useState<AlertRow[]>([]);

@@ -1,13 +1,13 @@
 "use client";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import ReplayMap from "@/components/ReplayMap";
 import { IconChevron, IconPause, IconPlay } from "@/components/ops/icons";
 import { Segmented, fmtDate, fmtTime } from "@/components/ops/ui";
 import { kmh } from "@/lib/format";
 import { useOpsTheme } from "@/lib/ops/theme";
-import { todayIso, useVehicles } from "@/lib/records";
-import { driveTime, km, localDay, useReplay, type ReplayPoint } from "@/lib/usage";
+import { todayIso } from "@/lib/records";
+import { driveTime, km, localDay, useReplay, useReplayChoice, type ReplayPoint } from "@/lib/usage";
 
 const SPEEDS = ["10×", "30×", "60×", "120×"] as const;
 type Speed = (typeof SPEEDS)[number];
@@ -152,12 +152,7 @@ function Player({ label, points, busy, message }: { label: string; points: Repla
 
 function ReplayView() {
   const router = useRouter();
-  const params = useSearchParams();
-  const all = useVehicles();
-  const vehicles = useMemo(() => (all.data ?? []).filter((v) => v.traccar_device_id != null), [all.data]);
-  const wanted = params?.get("v");
-  const vehicleId = wanted && vehicles.some((v) => v.id === wanted) ? wanted : vehicles[0]?.id ?? null;
-  const day = params?.get("d") ?? null;
+  const { all, vehicles, vehicleId, day } = useReplayChoice();
   const replay = useReplay(vehicleId, day);
   const r = replay.data;
   const [picked, setPicked] = useState<number | "all" | null>(null); // null = the last drive

@@ -1,11 +1,11 @@
 "use client";
-import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { LogoMark } from "@/components/Logo";
 import { AlertToasts, NotificationBell } from "./Notifications";
-import { api, logout, viewAs, type Me } from "@/lib/api";
+import { logout, viewAs, type Me } from "@/lib/api";
+import { useOpenAlertCount } from "@/lib/alerts";
 import { ago } from "@/lib/format";
 import { POLL_MS, useLiveFleet, useNow } from "@/lib/ops/useOps";
 import {
@@ -15,7 +15,7 @@ import {
 import { setOpsTheme, useOpsTheme } from "@/lib/ops/theme";
 import { fleetExceptions, useFleetRecords } from "@/lib/ops/fleetRecords";
 import { tripView } from "@/lib/ops/trips";
-import { useTrips, useVehicles } from "@/lib/records";
+import { useMe, useTrips, useVehicles } from "@/lib/records";
 
 type NavItem = { href: string; label: string; icon: (p: { size?: number }) => ReactElement; badge?: number; badgeTone?: "amber" | "coral" };
 
@@ -293,7 +293,7 @@ function ViewingBanner({ name }: { name: string }) {
 
 export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? NAV_BASE;
-  const me = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/auth/me"), staleTime: 300_000, retry: false });
+  const me = useMe();
   const [drawer, setDrawer] = useState(false);
 
   const rec = useFleetRecords();
@@ -304,12 +304,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   // trips under way past their arrival time, or not yet left past their departure time
   const delayed = (trips.data ?? []).filter((t) => (t.status === "in_progress" || t.status === "scheduled") && tripView(t).group === "Delayed").length;
   const nonCompliant = rec.nonCompliant;
-  const openAlerts = useQuery({
-    queryKey: ["alerts-count"],
-    queryFn: () => api<{ open: number }>("/alerts/count"),
-    refetchInterval: 30_000,
-    retry: false,
-  }).data?.open;
+  const openAlerts = useOpenAlertCount().data?.open;
 
   const nav: NavItem[] = [
     { href: NAV_BASE, label: "Overview", icon: IconOverview },

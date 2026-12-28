@@ -282,3 +282,60 @@ def test_replay_without_a_tracker_or_with_traccar_down(env, monkeypatch):
     track(S, vid)
     replay_from(monkeypatch, FakeTraccar(down=True))
     assert c.get(f"{API}/vehicles/{vid}/replay", headers=h["viewer"]).status_code == 502
+
+
+def test_a_finished_day_is_worked_out_once(env, monkeypatch):
+    c, h, S = env
+    vid = _vehicle(c, h["admin"])
+    track(S, vid)
+    fake = FakeTraccar(drive(ago(2), 10, 50) + drive(ago(3), 10, 60))
+    replay_from(monkeypatch, fake)
+    url = f"{API}/vehicles/{vid}/replay?day="
+    first = c.get(f"{url}{TODAY - timedelta(days=2)}", headers=h["viewer"])
+    again = c.get(f"{url}{TODAY - timedelta(days=2)}", headers=h["admin"])
+    assert len(first.json()["drives"]) == 1 and again.json() == first.json()
+    assert again.headers["content-type"] == "application/json"
+    assert len(fake.calls) == 1
+    other_day = c.get(f"{url}{TODAY - timedelta(days=3)}", headers=h["viewer"]).json()
+    assert len(fake.calls) == 2 and other_day["drives"] != first.json()["drives"]
+    assert c.get(f"{url}{TODAY - timedelta(days=2)}", headers=h["other"]).status_code == 404  # still another client's
+
+
+def test_today_is_always_worked_out_afresh(env, monkeypatch):
+    c, h, S = env
+    vid = _vehicle(c, h["admin"])
+    track(S, vid)
+    fake = FakeTraccar()
+    replay_from(monkeypatch, fake)
+    for _ in range(2):
+        assert c.get(f"{API}/vehicles/{vid}/replay?day={TODAY}", headers=h["viewer"]).status_code == 200
+    assert len(fake.calls) == 2
+
+
+def test_positions_sent_late_reach_the_replay_within_the_hour(env, monkeypatch):
+    c, h, S = env
+    vid = _vehicle(c, h["admin"])
+    track(S, vid)
+    fake = FakeTraccar(drive(ago(2), 10, 50))
+    replay_from(monkeypatch, fake)
+    clock = [1000.0]
+    monkeypatch.setattr("app.usage.saved.monotonic", lambda: clock[0])
+    count = lambda: len(c.get(f"{API}/vehicles/{vid}/replay?day={TODAY - timedelta(days=2)}", headers=h["viewer"]).json()["drives"])  # noqa: E731
+    assert count() == 1
+    fake.rows += drive(ago(2, 3), 10, 50)
+    clock[0] += 3599
+    assert count() == 1
+    clock[0] += 1
+    assert count() == 2
+
+
+def test_a_failed_replay_is_not_kept(env, monkeypatch):
+    c, h, S = env
+    vid = _vehicle(c, h["admin"])
+    track(S, vid)
+    fake = FakeTraccar(drive(ago(2), 10, 50), down=True)
+    replay_from(monkeypatch, fake)
+    url = f"{API}/vehicles/{vid}/replay?day={TODAY - timedelta(days=2)}"
+    assert c.get(url, headers=h["viewer"]).status_code == 502
+    fake.down = False
+    assert len(c.get(url, headers=h["viewer"]).json()["drives"]) == 1

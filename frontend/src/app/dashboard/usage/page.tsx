@@ -6,11 +6,11 @@ import { IconPlay } from "@/components/ops/icons";
 import { Empty, PageHeader, Panel, Pill, Segmented, Table, Td, fmtDate, fmtDay, fmtTime } from "@/components/ops/ui";
 import { ago, kmh } from "@/lib/format";
 import { todayIso } from "@/lib/records";
-import { driveTime, km, localDay, useUsage, type Usage } from "@/lib/usage";
+import { FIRST_PERIOD_DAYS, driveTime, km, localDay, useUsage, type Usage } from "@/lib/usage";
 
 const PERIODS = ["Today", "1 week", "2 weeks", "1 month", "All time", "Custom"] as const;
 type Period = (typeof PERIODS)[number];
-const DAYS: Partial<Record<Period, number>> = { Today: 1, "1 week": 7, "2 weeks": 14, "1 month": 30 };
+const DAYS: Partial<Record<Period, number>> = { Today: 1, "1 week": FIRST_PERIOD_DAYS, "2 weeks": 14, "1 month": 30 };
 const DAY_MS = 86_400_000;
 const MAX_BARS = 62;
 
