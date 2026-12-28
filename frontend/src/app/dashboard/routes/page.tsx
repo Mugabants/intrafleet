@@ -75,7 +75,7 @@ export default function RoutesPage() {
   return (
     <div className="space-y-5 p-4 sm:p-6">
       <PageHeader
-        eyebrow="Dispatch / Routes"
+        eyebrow="Fleet / Trips"
         title="Route control"
         sub={trips.isLoading ? "Loading trips…" : `${inDay.length} trip${inDay.length === 1 ? "" : "s"} ${scope} · ${count("In progress")} under way on time, ${count("Delayed")} delayed, ${count("Scheduled")} still to leave.`}
         actions={

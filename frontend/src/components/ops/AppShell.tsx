@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { LogoMark } from "@/components/Logo";
 import { AlertToasts, NotificationBell } from "./Notifications";
 import { logout, viewAs, type Me } from "@/lib/api";
@@ -9,15 +9,16 @@ import { useOpenAlertCount } from "@/lib/alerts";
 import { ago } from "@/lib/format";
 import { POLL_MS, useLiveFleet, useNow } from "@/lib/ops/useOps";
 import {
-  IconAlert, IconAnalytics, IconClose, IconDrivers, IconFuel, IconLogout, IconMenu, IconOverview,
-  IconEdit, IconGauge, IconMoon, IconPlay, IconTeam, IconReport, IconRoute, IconSearch, IconSun, IconTruck, IconWrench,
+  IconAlert, IconClose, IconLogout, IconMenu, IconMoon, IconOverview, IconReport, IconRoute, IconSearch, IconShield, IconSun,
+  IconTeam, IconTruck,
 } from "./icons";
+import { Breadcrumb, Count, inSection, SECTIONS, SectionTabs, type Badge, type BadgeKey } from "./sections";
 import { setOpsTheme, useOpsTheme } from "@/lib/ops/theme";
 import { fleetExceptions, useFleetRecords } from "@/lib/ops/fleetRecords";
 import { tripView } from "@/lib/ops/trips";
 import { useMe, useTrips, useVehicles } from "@/lib/records";
 
-type NavItem = { href: string; label: string; icon: (p: { size?: number }) => ReactElement; badge?: number; badgeTone?: "amber" | "coral" };
+type NavItem = { href: string; label: string; icon: (p: { size?: number }) => ReactElement; badge?: Badge; section?: keyof typeof SECTIONS };
 
 export const NAV_BASE = "/dashboard";
 
@@ -36,6 +37,13 @@ export function ThemeToggle() {
     </button>
   );
 }
+
+/** Where Intrafleet admins change their phone or get new recovery codes. */
+export const TwoStepLink = ({ className }: { className: string }) => (
+  <Link href="/two-step" className={className} aria-label="Two-step sign-in" title="Two-step sign-in">
+    <IconShield size={17} />
+  </Link>
+);
 
 function LiveState() {
   const live = useLiveFleet();
@@ -67,7 +75,7 @@ function GlobalSearch() {
   const results = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!s) return [];
-    // every vehicle on file; the ones without a tracker aren't on the live map, so they open under Records
+    // every vehicle on file; the ones without a tracker aren't on the live map, so they open under Fleet > Vehicles
     const onMap = new Set((live.data ?? []).map((v) => v.vehicle_id));
     const veh = rec.vehicles
       .filter((v) => v.registration.toLowerCase().includes(s) || (v.name ?? "").toLowerCase().includes(s))
@@ -184,7 +192,7 @@ function Sidebar({ nav, pathname, onNavigate, me }: { nav: NavItem[]; pathname: 
       <nav aria-label="Main" className="flex-1 overflow-y-auto px-2">
         <ul className="space-y-0.5">
           {nav.map((n) => {
-            const active = n.href === NAV_BASE ? pathname === NAV_BASE : pathname.startsWith(n.href);
+            const active = n.section ? inSection(SECTIONS[n.section], pathname) : n.href === NAV_BASE ? pathname === NAV_BASE : pathname.startsWith(n.href);
             const Icon = n.icon;
             return (
               <li key={n.href}>
@@ -200,15 +208,7 @@ function Sidebar({ nav, pathname, onNavigate, me }: { nav: NavItem[]; pathname: 
                 >
                   <Icon size={18} />
                   <span className="flex-1">{n.label}</span>
-                  {!!n.badge && (
-                    <span
-                      className={`grid h-5 min-w-[20px] place-items-center rounded px-1 text-[11px] font-bold ${
-                        n.badgeTone === "coral" ? "bg-ops-coralsoft text-ops-coral" : "bg-ops-ambersoft text-ops-amber"
-                      }`}
-                    >
-                      {n.badge}
-                    </span>
-                  )}
+                  <Count badge={n.badge} />
                 </Link>
               </li>
             );
@@ -235,6 +235,7 @@ function Sidebar({ nav, pathname, onNavigate, me }: { nav: NavItem[]; pathname: 
             <span className="block truncate text-[12.5px] font-semibold text-ops-ink">{me?.full_name ?? "Signed in"}</span>
             <span className="block truncate text-[11px] text-ops-muted">{me?.email ?? ""}</span>
           </span>
+          {me?.is_platform_admin && <TwoStepLink className="grid h-9 w-9 place-items-center rounded-md text-ops-muted hover:bg-ops-panel hover:text-ops-ink" />}
           <button
             type="button"
             onClick={async () => {
@@ -252,22 +253,6 @@ function Sidebar({ nav, pathname, onNavigate, me }: { nav: NavItem[]; pathname: 
     </div>
   );
 }
-
-const TITLES: Record<string, string> = {
-  "": "Overview",
-  live: "Live fleet",
-  replay: "Replay",
-  usage: "Distance & speed",
-  alerts: "Alerts",
-  drivers: "Drivers",
-  routes: "Routes",
-  maintenance: "Maintenance",
-  fuel: "Fuel & energy",
-  reports: "Reports",
-  analytics: "Analytics",
-  records: "Records",
-  team: "Team",
-};
 
 function ViewingBanner({ name }: { name: string }) {
   const [busy, setBusy] = useState(false);
@@ -306,22 +291,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const nonCompliant = rec.nonCompliant;
   const openAlerts = useOpenAlertCount().data?.open;
 
+  const badges: Record<BadgeKey, Badge> = {
+    drivers: { count: nonCompliant, tone: "coral" },
+    trips: { count: delayed, tone: "amber" },
+    maintenance: { count: workshopOrDue, tone: "amber" },
+  };
+
   const nav: NavItem[] = [
     { href: NAV_BASE, label: "Overview", icon: IconOverview },
-    { href: `${NAV_BASE}/live`, label: "Live fleet", icon: IconTruck },
-    { href: `${NAV_BASE}/replay`, label: "Replay", icon: IconPlay },
-    { href: `${NAV_BASE}/usage`, label: "Distance & speed", icon: IconGauge },
-    { href: `${NAV_BASE}/alerts`, label: "Alerts", icon: IconAlert, badge: openAlerts, badgeTone: "coral" },
-    { href: `${NAV_BASE}/drivers`, label: "Drivers", icon: IconDrivers, badge: nonCompliant, badgeTone: "coral" },
-    { href: `${NAV_BASE}/routes`, label: "Routes", icon: IconRoute, badge: delayed, badgeTone: "amber" },
-    { href: `${NAV_BASE}/maintenance`, label: "Maintenance", icon: IconWrench, badge: workshopOrDue, badgeTone: "amber" },
-    { href: `${NAV_BASE}/fuel`, label: "Fuel & energy", icon: IconFuel },
-    { href: `${NAV_BASE}/reports`, label: "Reports", icon: IconReport },
-    { href: `${NAV_BASE}/analytics`, label: "Analytics", icon: IconAnalytics },
-    { href: `${NAV_BASE}/records`, label: "Records", icon: IconEdit },
+    { href: SECTIONS.tracking.pages[0]!.href, label: SECTIONS.tracking.label, icon: IconRoute, section: "tracking" },
+    { href: `${NAV_BASE}/alerts`, label: "Alerts", icon: IconAlert, badge: { count: openAlerts, tone: "coral" } },
+    { href: SECTIONS.fleet.pages[0]!.href, label: SECTIONS.fleet.label, icon: IconTruck, section: "fleet", badge: { count: nonCompliant + delayed + workshopOrDue, tone: nonCompliant ? "coral" : "amber" } },
+    { href: SECTIONS.reports.pages[0]!.href, label: SECTIONS.reports.label, icon: IconReport, section: "reports" },
     ...(me.data?.role === "company_admin" || me.data?.role === "super_admin" ? [{ href: `${NAV_BASE}/team`, label: "Team", icon: IconTeam }] : []),
   ];
-  const section = pathname.replace(NAV_BASE, "").split("/").filter(Boolean)[0] ?? "";
 
   useEffect(() => setDrawer(false), [pathname]);
 
@@ -351,11 +334,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <button type="button" onClick={() => setDrawer(true)} className="grid h-10 w-10 place-items-center rounded-md text-ops-ink2 hover:bg-ops-canvas lg:hidden" aria-label="Open menu">
             <IconMenu size={20} />
           </button>
-          <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-2 text-[13px] md:flex">
-            <span className="text-ops-muted">Operations</span>
-            <span className="text-ops-faint" aria-hidden>›</span>
-            <span className="truncate font-semibold text-ops-ink">{TITLES[section] ?? "Overview"}</span>
-          </nav>
+          <Suspense><Breadcrumb /></Suspense>
           <div className="mx-auto flex min-w-0 flex-1 justify-center md:px-6">
             <GlobalSearch />
           </div>
@@ -364,6 +343,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <NotificationBell urgent={highOpen} />
         </header>
         {me.data?.viewing_client && <ViewingBanner name={me.data.viewing_client.name} />}
+        <Suspense><SectionTabs badges={badges} /></Suspense>
         <main id="ops-main" className="min-w-0 flex-1">
           {children}
         </main>

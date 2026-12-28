@@ -90,7 +90,7 @@ export default function ReportsPage() {
   return (
     <div className="space-y-5 p-4 sm:p-6">
       <PageHeader
-        eyebrow="Reporting"
+        eyebrow="Reports"
         title="Operations report"
         sub={`${fmtDate(today)}. Worked out from the vehicles, drivers, refuels, maintenance and expenses your team records.`}
         actions={

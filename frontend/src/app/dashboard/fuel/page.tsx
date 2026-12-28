@@ -70,7 +70,7 @@ export default function FuelPage() {
   return (
     <div className="space-y-5 p-4 sm:p-6">
       <PageHeader
-        eyebrow="Energy / Fuel"
+        eyebrow="Fleet / Fuel"
         title="Fuel and energy"
         sub="Fuel bought, what it cost and how efficiently each vehicle uses it, from the refuels your team records."
         actions={

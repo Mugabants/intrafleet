@@ -186,7 +186,7 @@ function ReplayView() {
   const row = (on: boolean) => `w-full px-4 py-2.5 text-left ${on ? "bg-ops-bluesoft/60 shadow-[inset_3px_0_0_rgb(var(--ops-blue))]" : "hover:bg-ops-canvas"}`;
 
   return (
-    <div className="flex flex-col lg:h-[calc(100dvh-3.5rem)] lg:flex-row">
+    <div className="flex flex-col lg:h-[calc(100dvh-6.25rem)] lg:flex-row">
       <section aria-label="Replay" className="order-1 flex h-[68dvh] min-h-[380px] flex-col lg:order-2 lg:h-auto lg:min-h-0 lg:flex-1">
         <Player label={label} points={points} busy={all.isLoading || replay.isLoading} message={message} />
       </section>

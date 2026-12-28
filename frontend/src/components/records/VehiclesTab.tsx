@@ -164,7 +164,7 @@ function AlertSheet({ v, onClose }: { v: VehicleRec; onClose: () => void }) {
       <fieldset className="sm:col-span-2">
         <legend className="mb-1.5 text-[13px] font-semibold text-ops-ink">Must stay inside</legend>
         {all.length === 0 ? (
-          <p className="text-[12.5px] text-ops-muted">No zones yet. Add one under Records → Zones.</p>
+          <p className="text-[12.5px] text-ops-muted">No zones yet. Add one under Fleet → Zones.</p>
         ) : (
           <div className="flex flex-wrap gap-2">
             {all.map((z) => (

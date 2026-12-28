@@ -226,7 +226,7 @@ export default function TripsTab() {
       <Panel
         eyebrow="Trips"
         title={rows.length ? `${rows.length} trip${rows.length === 1 ? "" : "s"} in the last 100 days and ahead` : "Trips"}
-        sub="Plan trips, mark them started and arrived, or log past ones. They feed the Routes and Analytics pages."
+        sub="Plan trips, mark them started and arrived, or log past ones. They feed the trip summary and Analytics."
         actions={canEdit && <Button variant="primary" onClick={() => setEditing("new")}>Plan trip</Button>}
         flush
       >

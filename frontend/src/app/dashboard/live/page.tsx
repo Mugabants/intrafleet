@@ -49,7 +49,7 @@ function LiveFleet() {
   }
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem)] flex-col">
+    <div className="flex h-[calc(100dvh-6.25rem)] flex-col">
       {isDemo && (
         <div role="status" className="shrink-0 border-b border-ops-amber/25 bg-ops-ambersoft px-4 py-1.5 text-[12px] text-ops-ink2">
           <strong className="font-semibold text-ops-amber">Demo fleet.</strong>

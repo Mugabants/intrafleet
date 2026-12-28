@@ -193,7 +193,7 @@ function Drivers() {
   return (
     <div className="space-y-5 p-4 sm:p-6">
       <PageHeader
-        eyebrow="Workforce / Drivers"
+        eyebrow="Fleet / Drivers"
         title="Drivers and compliance"
         sub="Who drives which vehicle, their licence details and whether their documents are in order. From the driver records your team keeps."
         actions={

@@ -28,7 +28,7 @@ export default function AlertsPage() {
       <PageHeader
         eyebrow="Alerts"
         title="Speed, zone and town alerts"
-        sub={<>Raised when a vehicle stays over its speed limit, or leaves or comes back into one of its zones. While it is outside them, each town it enters is listed too. Set limits, zones and who gets emailed under <Link className="text-ops-blue hover:underline" href="/dashboard/records">Records → Vehicles</Link>.</>}
+        sub={<>Raised when a vehicle stays over its speed limit, or leaves or comes back into one of its zones. While it is outside them, each town it enters is listed too. Set limits, zones and who gets emailed under <Link className="text-ops-blue hover:underline" href="/dashboard/records">Fleet → Vehicles</Link>.</>}
         actions={<Segmented label="Which alerts" value={view} options={VIEWS} onChange={setView} />}
       />
       <Panel

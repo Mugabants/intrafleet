@@ -63,7 +63,7 @@ export default function MaintenancePage() {
   return (
     <div className="space-y-5 p-4 sm:p-6">
       <PageHeader
-        eyebrow="Asset health / Maintenance"
+        eyebrow="Fleet / Maintenance"
         title="Maintenance and availability"
         sub="Service status comes from each vehicle's odometer and the next service recorded on its last completed job."
         actions={

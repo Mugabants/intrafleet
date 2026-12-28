@@ -96,7 +96,7 @@ export default function AnalyticsPage() {
   return (
     <div className="space-y-5 p-4 sm:p-6">
       <PageHeader
-        eyebrow="Insight / Analytics"
+        eyebrow="Reports / Analytics"
         title={`Trends over ${WEEKS} weeks`}
         sub={`Weekly, Monday to Sunday, from ${fmtDay(weeks[0]!.start)}. Worked out from recorded trips and costs; the latest week is still running. Dashed lines are targets; weeks with nothing to measure are left out.`}
       />
@@ -106,11 +106,11 @@ export default function AnalyticsPage() {
           <Empty>
             No finished trips yet. Trends appear once trips are recorded on the{" "}
             <Link href="/dashboard/routes" className="font-semibold text-ops-blue hover:underline">
-              Routes
+              Trips
             </Link>{" "}
-            page or in{" "}
+            page or in the{" "}
             <Link href="/dashboard/records?tab=trips" className="font-semibold text-ops-blue hover:underline">
-              Records
+              trip records
             </Link>
             .
           </Empty>

@@ -72,7 +72,7 @@ export default function UsagePage() {
   return (
     <div className="space-y-5 p-4 sm:p-6">
       <PageHeader
-        eyebrow="Fleet / Distance and speed"
+        eyebrow="Tracking / Distance and speed"
         title="Distance and speed"
         sub="How far each vehicle went and how fast it was driven, from the trackers' recorded positions. It can differ from the odometer by a few percent."
       />

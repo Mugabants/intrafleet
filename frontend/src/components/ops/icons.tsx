@@ -40,6 +40,7 @@ export const IconAlert = mk(<><path d="M12 4 2.5 20h19z" /><path d="M12 10v4.5M1
 export const IconCheck = mk(<path d="m5 12.5 4.5 4.5L19 7.5" />);
 export const IconClock = mk(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>);
 export const IconLogout = mk(<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10" />);
+export const IconShield = mk(<><path d="M12 3 5 6v5.5c0 4.3 2.9 7.8 7 9.5 4.1-1.7 7-5.2 7-9.5V6z" /><path d="m9 12 2.2 2.2L15.2 10" /></>);
 export const IconSun = mk(<><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4" /></>);
 export const IconEdit = mk(<><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="m13.5 6.5 4 4" /></>);
 export const IconTeam = mk(<><circle cx="9" cy="8" r="3.2" /><path d="M3 20c.6-3.4 3-5.2 6-5.2 1.6 0 3 .5 4 1.4" /><path d="M18 14v6M15 17h6" /></>);
