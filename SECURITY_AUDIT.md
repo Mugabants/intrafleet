@@ -2,8 +2,7 @@
 
 What was checked, what was changed, and what is still open. Server addresses, AWS ids and names are left out on purpose.
 
-**State of the fixes:** the code changes are on the branch `security-hardening`. They protect the live site only after it
-is published. The AWS changes are live.
+**State of the fixes:** the code changes were published on 28 December 2026, and the AWS changes are live.
 
 **Stack:** FastAPI and SQLAlchemy (Python 3.12), Next.js 15 and React 19, Postgres 16, Traccar 6, Caddy 2, all in Docker
 Compose on one EC2 server. Own sign-in with Argon2 passwords, 15-minute access tokens and single-use refresh tokens. The
@@ -45,7 +44,7 @@ AWS set-up is not managed as code, so AWS changes were made in the console and t
 | Security headers | VULNERABLE: none | FIXED | Content Security Policy, no framing, nosniff, referrer policy, HSTS. `frontend/tests/headers.test.mjs` |
 | Example secrets | VULNERABLE: the database password had a default | FIXED | No default, and the API refuses to start in production with an example or short secret. `test_production_settings.py` |
 | Vulnerable packages | VULNERABLE: MapLibre 4.7.1 (GHSA-jrc7-96c5-q579) | FIXED | MapLibre 5.24.2, Next.js 15.5.31, PostCSS 8.5.35; unused packages removed; `npm audit` finds none |
-| Unpinned versions, website as root | VULNERABLE (low) | FIXED in code, not built yet | Exact package and image versions; the website container uses an ordinary account |
+| Unpinned versions, website as root | VULNERABLE (low) | FIXED | Exact package and image versions; the website container uses an ordinary account |
 | One client seeing another's data | SAFE | SAFE | All 70 API routes checked, plus `test_tenant_isolation.py` |
 | Secrets in the code | SAFE | SAFE | None found in the history up to this audit |
 | API signs in as the database owner | VULNERABLE (low) | OPEN | Needs a change to the live database |
@@ -77,12 +76,15 @@ AWS set-up is not managed as code, so AWS changes were made in the console and t
   in a password change is refused, and a 30 MB sign-in gets a 33-byte refusal.
 - Chrome opened the main pages and all three maps on a local copy with the new headers, without blocked content.
 - The Chrome test caught a mistake in the new session code (a quick reload signed people out). It was fixed and tested
-  before this report.
+  before publishing.
+- On the live site: the security headers arrive, a 3 MB request is refused, a refused form does not repeat what was sent,
+  the internal ports are closed, the home page map loads in Chrome, and ten API pages answer correctly over a read-only
+  connection. Existing sign-ins were kept, and no errors were logged.
 
 ## Not verified
 
-- The new container images: Docker was not running on the PC. They are built during publishing, before anything switches.
-- The live site with the new code, and the new column in the live Postgres database.
+- The password limits and the ending of sessions on the live site itself. They were tested on a local copy, because
+  testing them live would lock out or sign out real people.
 - A full request smuggling test, on purpose, because it could disturb the live site.
 - AWS regions other than London, apart from services that cover the whole account.
 - Whether the leftover test web function is public.
@@ -98,8 +100,9 @@ AWS set-up is not managed as code, so AWS changes were made in the console and t
 
 ## Still open
 
-1. Publish this branch. It adds one empty column (`refresh_tokens.family`) and restarts the site for a moment.
-2. Restart the server for a pending system update (2 to 5 minutes offline).
+1. Restart the server for a pending system update (2 to 5 minutes offline).
+2. Update Caddy when a new image comes out: the current one (2.11.9) is built with Go 1.27.3, and Go 1.27.5 has security
+   fixes.
 3. Add 2FA, at least for Intrafleet admins, whose accounts can see every client.
 4. Give the API its own limited database login.
 5. Decide about the leftover AWS test resources: an empty Aurora cluster that allows internet access, two test functions,
