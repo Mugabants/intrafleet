@@ -92,3 +92,26 @@ def test_switched_off_account_cannot_renew(site):
         db.get(User, site.user_id).is_active = False
         db.commit()
     assert refresh(c).status_code == 401
+
+
+def test_a_quick_reload_that_renews_twice_at_once_keeps_the_person_signed_in(tmp_path):
+    """Reloading while the page still loads sends the same token twice, and the browser may only see one answer."""
+    from uuid import uuid4
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.core.sessions import start_session, use_token
+    from app.models import Base
+    eng = create_engine(f"sqlite:///{tmp_path / 'two.db'}")
+    Base.metadata.create_all(eng)
+    with Session(eng) as db:
+        raw = start_session(db, uuid4())
+        db.commit()
+    with Session(eng) as first, Session(eng) as second:
+        assert use_token(first, raw) is not None
+        assert use_token(second, raw) is not None, "both had started before either was finished"
+        second.rollback()
+        first.commit()
+    with Session(eng) as after:
+        assert use_token(after, raw) is None

@@ -41,12 +41,12 @@ def family_of(token: RefreshToken) -> uuid.UUID:
 def use_token(db: Session, raw: str) -> RefreshToken | None:
     """Spend a refresh token. None if it is unknown, expired or already used (the caller then answers 401)."""
     token = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh(raw)))
-    if token is None or _aware(token.expires_at) < datetime.now(timezone.utc):
+    if token is None or token.revoked or _aware(token.expires_at) < datetime.now(timezone.utc):
         return None
-    # one statement, so of two requests with the same token only one wins
-    spent = db.execute(update(RefreshToken).where(RefreshToken.id == token.id, RefreshToken.revoked.is_(False))
-                       .values(revoked=True))
-    return token if spent.rowcount == 1 else None
+    # Two requests that overlap may both spend it: reloading a page that is still loading does that, and refusing the
+    # second signed people out. Both new tokens are in the same family, so a copy is still caught when it comes back.
+    token.revoked = True
+    return token
 
 
 def end_copied_session(db: Session, raw: str) -> uuid.UUID | None:
