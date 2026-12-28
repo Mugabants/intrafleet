@@ -269,12 +269,12 @@ export function InviteReady({ email, status, expires, link, note }: { email: str
   );
 }
 
-/** A one-time link with a copy button (invitations). */
-export function CopyLink({ link }: { link: string }) {
+/** A one-time link with a copy button (invitations and password resets). */
+export function CopyLink({ link, label = "Invitation link" }: { link: string; label?: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex gap-2">
-      <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Invitation link" className="h-9 min-w-0 flex-1 rounded-md border border-ops-line bg-ops-canvas px-2.5 font-mono text-[12px] text-ops-ink" />
+      <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label={label} className="h-9 min-w-0 flex-1 rounded-md border border-ops-line bg-ops-canvas px-2.5 font-mono text-[12px] text-ops-ink" />
       <Button
         variant="primary"
         onClick={async () => {

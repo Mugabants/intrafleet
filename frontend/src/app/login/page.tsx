@@ -98,6 +98,9 @@ export default function LoginPage() {
                 />
               </label>
               <PasswordField label="Password" name="password" required autoComplete="current-password" />
+              <Link href="/forgot-password" className="inline-block text-[13px] font-semibold text-ops-blue hover:underline">
+                Forgot password?
+              </Link>
             </div>
           )}
           {error && (

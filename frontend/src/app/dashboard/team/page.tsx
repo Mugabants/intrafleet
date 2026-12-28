@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { DeleteButton, ErrorNote, InviteReady, RowButton, SelectField, Sheet, TextField, type EmailStatus } from "@/components/records/form";
 import { Button, Empty, PageHeader, Panel, Pill, Table, Td } from "@/components/ops/ui";
+import { ResetPasswordSheet } from "@/components/ResetPasswordSheet";
 import { api } from "@/lib/api";
 import { shortDate, useIsAdmin, useMe } from "@/lib/records";
 
@@ -103,6 +104,7 @@ export default function TeamPage() {
   const isAdmin = useIsAdmin();
   const team = useQuery({ queryKey: ["team"], queryFn: () => api<Team>("/team"), enabled: isAdmin });
   const [inviting, setInviting] = useState<Invite | "new" | null>(null);
+  const [resetting, setResetting] = useState<Member | null>(null);
   const remove = useTeamWrite((id: string) => api(`/team/members/${id}`, { method: "DELETE" }));
   const revoke = useTeamWrite((id: string) => api(`/team/invitations/${id}`, { method: "DELETE" }));
 
@@ -148,7 +150,8 @@ export default function TeamPage() {
                 <Td>{m.email}</Td>
                 <Td><RoleSelect m={m} /></Td>
                 <Td>{shortDate(m.joined_at)}</Td>
-                <Td className="text-right">
+                <Td className="whitespace-nowrap text-right">
+                  {!m.is_you && m.active && <RowButton onClick={() => setResetting(m)}>Reset password</RowButton>}
                   {!m.is_you && <DeleteButton what={m.full_name} busy={remove.isPending} onConfirm={() => remove.mutate(m.user_id)} />}
                 </Td>
               </tr>
@@ -184,6 +187,14 @@ export default function TeamPage() {
         )}
       </Panel>
 
+      {resetting && (
+        <ResetPasswordSheet
+          path={`/team/members/${resetting.user_id}/reset-password`}
+          name={resetting.full_name}
+          email={resetting.email}
+          onClose={() => setResetting(null)}
+        />
+      )}
       {inviting && <InviteSheet key={inviting === "new" ? "new" : inviting.id} preset={inviting === "new" ? undefined : inviting} onClose={() => setInviting(null)} />}
     </div>
   );

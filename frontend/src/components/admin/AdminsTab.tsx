@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { DeleteButton, ErrorNote, InviteReady, RowButton, Sheet, TextField, useArmed, type EmailStatus } from "@/components/records/form";
+import { ResetPasswordSheet } from "@/components/ResetPasswordSheet";
 import { Button, Empty, PageHeader, Panel, Pill, Table, Td } from "@/components/ops/ui";
 import { api } from "@/lib/api";
 import { shortDate } from "@/lib/records";
@@ -67,6 +68,7 @@ export default function AdminsTab() {
     queryFn: () => api<{ admins: Admin[]; invitations: Invite[] }>("/platform/admins"),
   });
   const [inviting, setInviting] = useState(false);
+  const [resetting, setResetting] = useState<Admin | null>(null);
   const remove = useAdminWrite((id: string) => api(`/platform/admins/${id}`, { method: "DELETE" }));
   const reset = useAdminWrite((id: string) => api(`/platform/admins/${id}/reset-two-step`, { method: "POST" }));
   const revoke = useAdminWrite((id: string) => api(`/platform/admins/invitations/${id}`, { method: "DELETE" }));
@@ -85,7 +87,7 @@ export default function AdminsTab() {
         {data.isLoading ? (
           <Empty>Loading admins…</Empty>
         ) : (
-          <Table head={["Name", "Email", "Two-step sign-in", ""]} minWidth={640}>
+          <Table head={["Name", "Email", "Two-step sign-in", ""]} minWidth={760}>
             {admins.map((a) => (
               <tr key={a.user_id}>
                 <Td className="font-semibold text-ops-ink">
@@ -95,6 +97,7 @@ export default function AdminsTab() {
                 <Td>{a.two_step ? <Pill tone="good">On</Pill> : <Pill tone="watch">Not set up</Pill>}</Td>
                 <Td className="whitespace-nowrap text-right">
                   {a.is_you && <Link href="/two-step" className="px-2 text-[12.5px] font-semibold text-ops-blue hover:underline">New phone</Link>}
+                  {!a.is_you && <RowButton onClick={() => setResetting(a)}>Reset password</RowButton>}
                   {!a.is_you && a.two_step && <ResetTwoStep name={a.full_name} busy={reset.isPending} onConfirm={() => reset.mutate(a.user_id)} />}
                   {!a.is_you && <DeleteButton what={`${a.full_name} as an admin`} busy={remove.isPending} onConfirm={() => remove.mutate(a.user_id)} />}
                 </Td>
@@ -122,6 +125,14 @@ export default function AdminsTab() {
           </Table>
         )}
       </Panel>
+      {resetting && (
+        <ResetPasswordSheet
+          path={`/platform/admins/${resetting.user_id}/reset-password`}
+          name={resetting.full_name}
+          email={resetting.email}
+          onClose={() => setResetting(null)}
+        />
+      )}
       {inviting && <InviteAdminSheet onClose={() => setInviting(false)} />}
     </>
   );
