@@ -3,6 +3,7 @@ import contextlib
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.alerts import router as alerts_router
@@ -15,6 +16,7 @@ from app.api.trips import router as trips_router
 from app.api.usage import router as usage_router
 from app.alerts.runner import run_forever
 from app.core.config import get_settings
+from app.core.limits import BodyLimit, refused_form
 from app.roads.runner import run_forever as run_roads_forever
 from app.usage.runner import run_forever as run_usage_forever
 
@@ -38,6 +40,8 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Intrafleet Tech API", version="0.1.0", lifespan=lifespan)
+app.add_exception_handler(RequestValidationError, refused_form)
+app.add_middleware(BodyLimit)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],  # explicit list, no "*"

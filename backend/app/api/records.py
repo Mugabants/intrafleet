@@ -345,7 +345,7 @@ class FuelPatch(BaseModel):
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     station: str | None = Field(default=None, max_length=120)
     odometer_km: OdometerKm | None = None
-    notes: str | None = None
+    notes: str | None = Field(default=None, max_length=2000)
 
     @field_validator("occurred_at")
     @classmethod
@@ -436,7 +436,7 @@ class MaintenanceIn(BaseModel):
     workshop: str | None = Field(default=None, max_length=120)
     next_due_on: date | None = None
     next_due_km: OdometerKm | None = None
-    notes: str | None = None
+    notes: str | None = Field(default=None, max_length=2000)
 
     @model_validator(mode="after")
     def _cost_needs_currency(self):
@@ -456,7 +456,7 @@ class MaintenancePatch(BaseModel):
     workshop: str | None = Field(default=None, max_length=120)
     next_due_on: date | None = None
     next_due_km: OdometerKm | None = None
-    notes: str | None = None
+    notes: str | None = Field(default=None, max_length=2000)
 
 
 def _maint_out(m: MaintenanceRecord, reg: str | None) -> dict:

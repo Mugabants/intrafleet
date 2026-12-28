@@ -411,7 +411,7 @@ class FuelIn(BaseModel):
     currency: str = Field(min_length=3, max_length=3)
     station: str | None = Field(default=None, max_length=120)
     odometer_km: OdometerKm | None = None
-    notes: str | None = None
+    notes: str | None = Field(default=None, max_length=2000)
 
     @field_validator("occurred_at")
     @classmethod
