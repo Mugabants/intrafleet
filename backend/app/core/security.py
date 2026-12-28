@@ -20,6 +20,8 @@ from app.core.config import get_settings
 
 _ph = PasswordHasher()
 ALGO = "HS256"
+ISSUER = "intrafleet"
+AUDIENCE = "intrafleet-app"
 
 
 def hash_password(pw: str) -> str:
@@ -41,12 +43,14 @@ def create_access_token(user_id: uuid.UUID, org_id: uuid.UUID | None, role: str)
     s = get_settings()
     now = datetime.now(timezone.utc)
     payload = {"sub": str(user_id), "org": str(org_id) if org_id else None, "role": role,
-               "iat": now, "exp": now + timedelta(minutes=s.access_token_minutes), "typ": "access"}
+               "iat": now, "exp": now + timedelta(minutes=s.access_token_minutes), "typ": "access",
+               "iss": ISSUER, "aud": AUDIENCE}
     return jwt.encode(payload, s.secret_key, algorithm=ALGO)
 
 
 def decode_access_token(token: str) -> dict:
-    payload = jwt.decode(token, get_settings().secret_key, algorithms=[ALGO])
+    payload = jwt.decode(token, get_settings().secret_key, algorithms=[ALGO], issuer=ISSUER, audience=AUDIENCE,
+                         options={"require": ["exp", "iat", "sub", "iss", "aud"]})
     if payload.get("typ") != "access":
         raise jwt.InvalidTokenError("wrong token type")
     return payload
