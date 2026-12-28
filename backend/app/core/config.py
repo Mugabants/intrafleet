@@ -1,6 +1,10 @@
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+PLACEHOLDERS = ("dev-only", "change-me")  # how the example values in the code and .env.example start
 
 
 class Settings(BaseSettings):
@@ -11,7 +15,6 @@ class Settings(BaseSettings):
     access_token_minutes: int = 15
     refresh_token_days: int = 14
     database_url: str = "sqlite+pysqlite:///./dev.db"
-    redis_url: str = "redis://localhost:6379/0"
     cors_origins: str = "http://localhost:3000"
 
     # When true, /fleet/live returns SIMULATED positions (flagged is_demo) instead of calling Traccar.
@@ -42,8 +45,14 @@ class Settings(BaseSettings):
     login_account_window_seconds: int = 900
 
     def assert_production_safe(self) -> None:
-        if self.environment == "production" and self.secret_key.startswith("dev-only"):
-            raise RuntimeError("SECRET_KEY must be set in production")
+        """Refuse to start in production with a secret that is missing, short, or published with the code."""
+        if self.environment != "production":
+            return
+        if len(self.secret_key) < 32 or self.secret_key.startswith(PLACEHOLDERS):
+            raise RuntimeError("SECRET_KEY must be a random value of at least 32 characters (openssl rand -hex 32)")
+        db_password = urlsplit(self.database_url).password
+        if db_password is not None and (db_password == "intrafleet" or db_password.startswith(PLACEHOLDERS)):
+            raise RuntimeError("POSTGRES_PASSWORD is still the example value: set a random one")
 
 
 @lru_cache
