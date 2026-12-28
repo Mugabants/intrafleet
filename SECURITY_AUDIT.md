@@ -42,6 +42,7 @@ AWS set-up is not managed as code, so AWS changes were made in the console and t
 | Copied session cookie | VULNERABLE: reuse went unnoticed | FIXED | A used token that comes back later ends that session and is written to the audit log |
 | Admin accounts protected by a password alone | VULNERABLE: they can see every client | FIXED | An admin can do nothing until an authenticator app is connected. An invitation can't be used to skip the code. `test_two_step.py` |
 | Forgotten passwords | Only replaceable on the server | ADDED | One-time links, stored only as hashes. The answer never tells whether an account exists, one inbox gets at most 3 an hour, and an Intrafleet admin still needs their code. `test_password_reset.py` |
+| Sign-in codes by email | Not offered | ADDED on request | Less safe than the app, so: the password comes first, a code works once for 10 minutes, at most 5 an hour are sent, and none right after a password reset by email. An inbox alone never opens an admin account. `test_email_code.py` |
 | Huge requests | VULNERABLE: a 30 MB sign-in was read and sent back | FIXED | Over 1 MB is refused by Caddy and by the API; error answers no longer repeat what was sent. `test_request_limits.py` |
 | Security headers | VULNERABLE: none | FIXED | Content Security Policy, no framing, nosniff, referrer policy, HSTS. `frontend/tests/headers.test.mjs` |
 | Example secrets | VULNERABLE: the database password had a default | FIXED | No default, and the API refuses to start in production with an example or short secret. `test_production_settings.py` |
@@ -72,7 +73,7 @@ AWS set-up is not managed as code, so AWS changes were made in the console and t
 
 ## How it was verified
 
-- 425 backend tests and 4 header tests pass, run on the exact package versions that will be installed. The new tests were
+- 440 backend tests and 4 header tests pass, run on the exact package versions that will be installed. The new tests were
   seen failing before their fix.
 - The original attacks were repeated on a local copy: 40 accounts from one address are cut off, the sixth wrong password
   in a password change is refused, and a 30 MB sign-in gets a 33-byte refusal.
@@ -86,11 +87,12 @@ AWS set-up is not managed as code, so AWS changes were made in the console and t
 - Two-step sign-in was tried from start to finish in Chrome on a local copy: set-up, wrong code, signing in, recovery code,
   new phone, reset by another admin, and a client user, who isn't asked for a code.
 - Password links were tried the same way, with the emails written to a file: forgot password, a link from a company admin
-  and one between Intrafleet admins.
+  and one between Intrafleet admins. So were sign-in codes by email.
+- One Intrafleet admin set up two-step sign-in with a real phone on the live site.
 
 ## Not verified
 
-- Two-step sign-in with a real phone. The codes match the published examples of the standard the apps use.
+- Phones filling in the sign-in code. The box is marked the way phones and password managers look for.
 - The password limits and the ending of sessions on the live site itself. They were tested on a local copy, because
   testing them live would lock out or sign out real people.
 - A full request smuggling test, on purpose, because it could disturb the live site.
@@ -105,6 +107,7 @@ AWS set-up is not managed as code, so AWS changes were made in the console and t
 - The limits are kept in memory, so restarting the API clears them.
 - Until an admin connects an app, someone who has their password could connect theirs first. Every admin should do it
   soon.
+- With a code by email, someone who has both an admin's password and their inbox can sign in without the phone.
 - Password links go by email, so whoever can read a client user's email can take over that account.
 - The authenticator secrets are readable in the database and its backups, so keep the backups private.
 - The Content Security Policy still allows inline scripts, because Next.js needs them without a larger change.

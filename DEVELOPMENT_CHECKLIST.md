@@ -18,7 +18,7 @@ Legend: ✅ working · 🟡 partly done, or not fully checked · ⬜ not started
 - ✅ A real Teltonika FMC920 reports through Traccar to the live map
 - ✅ Sign-in with rotating refresh tokens, a limit on failed attempts, and a forced change of temporary passwords
 - ✅ "Forgot password?" on the sign-in page, and password links sent by a company admin or an Intrafleet admin
-- ✅ Two-step sign-in for Intrafleet admins: authenticator app, recovery codes, and a reset by another admin
+- ✅ Two-step sign-in for Intrafleet admins: authenticator app, a code by email, recovery codes, and a reset by another admin
 - ✅ Separate client accounts, three staff roles and an audit log
 - ✅ Admin area: clients, trackers, Intrafleet admins and "View as client"
 - ✅ Team page: one-time invitation links, emailed and shown to copy

@@ -218,7 +218,12 @@ resets it for someone who lost their phone, and moves yours to a new phone. **Re
 For a client's staff, use **View as client** and open the client's Team page.
 
 Intrafleet admins sign in with their password and a code from an authenticator app. They connect the app the first time
-they sign in, and save ten recovery codes for the day they don't have their phone.
+they sign in, and save ten recovery codes for the day they don't have their phone. **Email me a code** on the sign-in page
+sends one by email instead.
+
+The code box signs in as soon as it has six digits. Phones and password managers that hold the code, such as Apple's
+Passwords app, offer to fill it in. With an app that only copies codes, such as Google Authenticator, copy the code and
+press **Paste**.
 
 ## Who can do what
 
