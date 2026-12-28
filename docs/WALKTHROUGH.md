@@ -1,6 +1,6 @@
 # Intrafleet walkthrough
 
-A tour of the operations console, page by page. The screenshots were taken on 24 December 2026 from a separate demo copy
+A tour of the operations console, page by page. The screenshots were taken on 28 December 2026 from a separate demo copy
 of the app ("Demo Co (demo data)"): 8 vehicles and 6 drivers around Harare, about 12 weeks of trips, a month of refuels
 and a service history. Everything in them is fictional: people, vehicles, trackers and drives.
 
@@ -8,8 +8,7 @@ The positions came from a simulated tracker feed, and the app worked out the ale
 would for real trackers. No emails were sent. Every other figure is worked out from the records in the database, except
 idle time on the Fuel page, which is sample data.
 
-The menu was made shorter on 28 December 2026, so it looks different in the pictures. It now has six entries, and the
-pages below are tabs inside them:
+The menu has six entries. Related pages are tabs inside them:
 
 - **Overview**
 - **Tracking**: Live map, Replay, Distance & speed
@@ -26,17 +25,17 @@ To try the app locally, see [Run it yourself](#run-it-yourself) at the end.
 
 1. [Sign in](#1-sign-in)
 2. [Overview](#2-overview)
-3. [Live fleet](#3-live-fleet)
+3. [Live map](#3-live-map)
 4. [Replay](#4-replay)
 5. [Distance and speed](#5-distance-and-speed)
 6. [Alerts](#6-alerts)
-7. [Routes and trips](#7-routes-and-trips)
+7. [Trips](#7-trips)
 8. [Drivers](#8-drivers)
 9. [Maintenance](#9-maintenance)
 10. [Fuel and energy](#10-fuel-and-energy)
 11. [Reports](#11-reports)
 12. [Analytics](#12-analytics)
-13. [Records](#13-records)
+13. [Vehicles, zones and records](#13-vehicles-zones-and-records)
 14. [Team and invitations](#14-team-and-invitations)
 15. [Admin area](#15-admin-area)
 16. [Who can do what](#who-can-do-what)
@@ -72,9 +71,9 @@ The control desk. From top to bottom:
 The bell in the top bar counts open alerts and lists the latest ones. It also links to the other urgent items, which are
 on the Reports page.
 
-## 3. Live fleet
+## 3. Live map
 
-![Live fleet map with the vehicle list and one vehicle's details](screenshots/03-live-fleet.png)
+![Live map with the vehicle list and one vehicle's details](screenshots/03-live-fleet.png)
 
 Every vehicle on the map, refreshed every 5 seconds, with a searchable list filtered by state. Selecting a vehicle draws
 its recent trail and shows its road, area, driver, speed and last report. While it is parked, the panel shows the last road
@@ -111,9 +110,9 @@ Raised when a vehicle:
 New alerts also show on the bell, as a pop-up while the app is open, and by email to the addresses set for that vehicle.
 **Mark seen** clears one from the open list, and **All** shows the earlier ones too.
 
-## 7. Routes and trips
+## 7. Trips
 
-![Routes: today's trips with on-time readings and 30-day trend](screenshots/07-routes.png)
+![Trips: today's trips with on-time readings and 30-day trend](screenshots/07-routes.png)
 
 Dispatch's board for yesterday, today, tomorrow or the next 7 days:
 
@@ -172,9 +171,9 @@ Week-by-week trends over 12 weeks: on-time arrivals, delivery success, vehicles 
 vehicle-days with at least one trip) and cost per km (recorded costs over the distance of finished trips).
 Below: on-time rate per driver and distance per vehicle over the last 30 days.
 
-## 13. Records
+## 13. Vehicles, zones and records
 
-![Records: vehicles](screenshots/14-records-vehicles.png)
+![Vehicles](screenshots/14-records-vehicles.png)
 
 Where the team enters and corrects data, under **Fleet**. **Vehicles** has a driver picker on every row, so assigning
 someone is one click. **Zones** and **Expenses** have their own tabs. For drivers, trips, fuel and maintenance, the tab
@@ -186,11 +185,11 @@ Assignment history is kept, and a driver holds one vehicle at a time.
 **Alerts** on a vehicle's row sets its speed limit, the zones it must stay inside, and who gets a text or an email. Only
 company admins can change these.
 
-![Records: zones](screenshots/16-records-zones.png)
+![Zones](screenshots/16-records-zones.png)
 
 A zone is a circle: a centre point and a radius. One zone can be used for many vehicles.
 
-![Records: trips](screenshots/17-records-trips.png)
+![Trip records](screenshots/17-records-trips.png)
 
 **All trips** on the Trips tab lists every trip from the last 100 days and ahead, with the same Start, Arrived, Edit and
 Cancel actions as the summary.
@@ -240,6 +239,8 @@ press **Paste**.
 
 The shield button, next to **Sign out**, opens your own two-step sign-in. There you connect a new phone or another app, and
 get new recovery codes. Each change takes a code from the app, a recovery code, or your password and a code by email.
+
+![Your two-step sign-in](screenshots/22-two-step.png)
 
 ## Who can do what
 
