@@ -20,6 +20,7 @@ def main(argv: list[str]) -> int:
 
     from sqlalchemy import func, select, update
 
+    from app.core.password_reset import cancel_links
     from app.core.security import hash_password
     from app.db import SessionLocal
     from app.models import RefreshToken, User
@@ -37,6 +38,7 @@ def main(argv: list[str]) -> int:
         return 1
     with SessionLocal() as db:
         db.get(User, user_id).password_hash = hash_password(pw)
+        cancel_links(db, user_id)
         db.execute(update(RefreshToken).where(RefreshToken.user_id == user_id).values(revoked=True))
         db.commit()
     print(f"Password changed for {email}. Sign in with the new one.")

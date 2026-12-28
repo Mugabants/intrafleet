@@ -235,3 +235,15 @@ def test_an_intrafleet_admin_emails_a_link_to_another_but_never_sees_it(site, ma
     assert c.post(f"{API}/platform/admins/{site.user_id}/reset-password", headers=h).status_code == 404
     client_admin = as_user(site.user_id, org, "company_admin")
     assert c.post(f"{API}/platform/admins/{two}/reset-password", headers=client_admin).status_code == 403
+
+
+def test_the_server_script_also_ends_links_that_were_sent(site, mail, monkeypatch):
+    from pathlib import Path
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "scripts"))
+    import reset_password
+    forgot(site.browser(), site.email)
+    monkeypatch.setattr("app.db.SessionLocal", site.session)
+    monkeypatch.setattr("getpass.getpass", lambda prompt: NEW)
+    assert reset_password.main([site.email]) == 0
+    assert site.sign_in(site.browser(), NEW).status_code == 200
+    assert use(site.browser(), token_in(mail[0]), "someone-Else-99").status_code == 404
