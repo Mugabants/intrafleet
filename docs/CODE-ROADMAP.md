@@ -1,6 +1,6 @@
 # Intrafleet code roadmap
 
-How the code works, where the important modules are, and what depends on what. Written from the code as of 24 December 2026.
+How the code works, where the important modules are, and what depends on what. Written from the code as of 28 December 2026.
 
 For setting it up see the [README](../README.md), for servers [DEPLOY.md](DEPLOY.md), for a tour of the screens
 [WALKTHROUGH.md](WALKTHROUGH.md).
@@ -167,12 +167,13 @@ A change here can affect almost everything, so run all the tests after touching 
 
 | Module | Imported by | Why it matters |
 | --- | --- | --- |
-| `models` | 14 modules | Every table |
-| `db` | 13 | The session each route and job uses |
+| `models` | 19 modules | Every table |
+| `db` | 15 | The session each route and job uses |
+| `core.config` | 12 | Settings from `.env` |
 | `traccar.normalise` | 11 | `NormPosition`, the one shape for a GPS reading |
-| `core.config` | 11 | Settings from `.env` |
+| `api.deps` | 10 | Permissions and the audit log |
+| `core.security` | 9 | Passwords, access tokens and the limits on wrong passwords |
 | `traccar.client` | 8 | The only route to Traccar |
-| `api.deps` | 8 | Permissions and the audit log |
 
 ### Exact dependencies, module by module
 
@@ -180,18 +181,22 @@ Only imports within the app. *Italic* means imported inside a function, when it 
 
 | Module | Depends on |
 | --- | --- |
-| `main` | every `api` router, `alerts.runner`, `usage.runner`, `roads.runner`, `core.config` |
+| `main` | every `api` router, `alerts.runner`, `usage.runner`, `roads.runner`, `core.config`, `core.limits` |
 | `init_db` | `db`, `models` |
 | `db`, `core.security` | `core.config` |
+| `core.sessions` | `core.config`, `core.security`, `models` |
+| `core.two_step`, `core.password_reset` | `core.security`, `models` |
 | `api.deps` | `core.security`, `db`, `models` |
-| `api.routes` | `api.deps`, `api.records`, `analytics.engine`, `core.*`, `db`, `models`, `places.lookup`, `roads.last_road`, `roads.lookup`, `roads.runner`, `traccar.*`, *`demo`* |
+| `api.routes` | `api.deps`, `api.records`, `analytics.engine`, `core.*`, `db`, `invite_mail`, `models`, `places.lookup`, `roads.last_road`, `roads.lookup`, `roads.runner`, `traccar.*`, *`demo`* |
+| `api.two_step` | `api.deps`, `api.routes`, `core.config`, `core.security`, `core.sessions`, `core.two_step`, `db`, `invite_mail`, `models` |
+| `api.password_reset` | `api.deps`, `api.routes`, `core.password_reset`, `core.security`, `core.sessions`, `core.two_step`, `db`, `invite_mail`, `models` |
 | `api.records` | `api.deps`, `core.text`, `db`, `models`, *`api.routes`*, *`alerts.tracker_sms`* |
 | `api.trips` | `api.deps`, `api.records`, `core.text`, `db`, `models` |
 | `api.zones` | `api.deps`, `api.records`, `core.text`, `db`, `models`, *`api.routes`*, *`alerts.tracker_sms`*, *`traccar.client`* |
 | `api.alerts` | `api.deps`, `db`, `models` |
-| `api.usage` | `api.deps`, `core.config`, `db`, `models`, `traccar.*`, `usage.runner`, `usage.tracks` |
-| `api.team` | `api.deps`, `core.config`, `core.security`, `db`, `invite_mail`, `models`, *`api.routes`* |
-| `api.platform` | `api.deps`, `api.records`, `api.team`, `core.security`, `core.text`, `db`, `invite_mail`, `models`, `traccar.client` |
+| `api.usage` | `api.deps`, `core.config`, `db`, `models`, `traccar.*`, `usage.runner`, `usage.saved`, `usage.tracks` |
+| `api.team` | `api.deps`, `core.password_reset`, `core.security`, `core.sessions`, `db`, `invite_mail`, `models`, *`api.routes`*, *`api.password_reset`* |
+| `api.platform` | `api.deps`, `api.password_reset`, `api.records`, `api.team`, `core.security`, `core.sessions`, `core.text`, `core.two_step`, `db`, `invite_mail`, `models`, `traccar.client` |
 | `alerts.runner` | `alerts.mailer`, `alerts.speeding`, `alerts.zone_runner`, `core.config`, `models`, `traccar.*`, *`db`* |
 | `alerts.zone_runner` | `alerts.geofence`, `alerts.towns`, `core.config`, `models`, `places.lookup`, `roads.lookup`, `traccar.*` |
 | `alerts.speeding`, `alerts.geofence` | `traccar.normalise` |
@@ -204,7 +209,7 @@ Only imports within the app. *Italic* means imported inside a function, when it 
 | `roads.last_road` | `roads.lookup`, `traccar.normalise`, `usage.tracks` |
 | `traccar.client` | `core.config` |
 | `traccar.normalise` | `core.units` |
-| `models`, `demo`, `roads.lookup`, `places.lookup`, `analytics.engine`, `alerts.tracker_sms`, `core.config`, `core.text`, `core.units` | nothing in the app |
+| `models`, `demo`, `roads.lookup`, `places.lookup`, `analytics.engine`, `alerts.tracker_sms`, `core.config`, `core.limits`, `core.text`, `core.units`, `usage.saved` | nothing in the app |
 
 **One circular dependency to watch:** `api.routes` imports helpers from `api.records`, and `api.records` needs
 `VehicleOut` from `api.routes`. It works only because `records` does that import inside its functions. Moving it to the
@@ -278,6 +283,7 @@ them easy to test.
 | Module | What it does |
 | --- | --- |
 | [usage/tracks.py](../backend/app/usage/tracks.py) | Cleans positions, then works out `segments`, `totals` and `drives`. Traccar's own reports aren't used because they were wrong or timed out on a real tracker |
+| [usage/saved.py](../backend/app/usage/saved.py) | Keeps replay answers for finished days in memory, so opening the same day again is quick |
 | [roads/lookup.py](../backend/app/roads/lookup.py) | `RoadMap.match(lat, lon, course)`: the nearest road within 35 m, preferring one that runs the way the vehicle is heading |
 | [roads/last_road.py](../backend/app/roads/last_road.py) | Follows a drive to find the last named road, for showing while parked |
 | [places/lookup.py](../backend/app/places/lookup.py) | `town_at` (towns worth an alert) and `text` ("Zvimba district, 19 km from Norton") |
@@ -393,6 +399,7 @@ flowchart TD
 | [lib/usage.ts](../frontend/src/lib/usage.ts) | Hooks for distance figures and replay |
 | [components/ops/AppShell.tsx](../frontend/src/components/ops/AppShell.tsx) | Sidebar, search, theme, bell, and the "viewing as client" banner |
 | [components/ops/sections.tsx](../frontend/src/components/ops/sections.tsx) | Which pages share a sidebar entry (Tracking, Fleet, Reports), their tabs and the breadcrumb |
+| [components/ops/EarlyRequests.tsx](../frontend/src/components/ops/EarlyRequests.tsx) | Starts loading a page's data while "Loading your fleet…" is still showing |
 | [components/FleetMap.tsx](../frontend/src/components/FleetMap.tsx), [ReplayMap.tsx](../frontend/src/components/ReplayMap.tsx) | The two MapLibre maps |
 | [components/fleet.tsx](../frontend/src/components/fleet.tsx) | Vehicle list, the details panel, and its phone version |
 | [components/ops/ui.tsx](../frontend/src/components/ops/ui.tsx), [charts.tsx](../frontend/src/components/ops/charts.tsx), [records/form.tsx](../frontend/src/components/records/form.tsx) | Shared building blocks: panels, tables, hand-drawn SVG charts, form fields |
@@ -562,6 +569,7 @@ Breaking one of these causes a security hole or wrong figures, often without an 
 | Next.js, React, TypeScript, Tailwind | The website |
 | TanStack Query | Fetching, caching and polling |
 | MapLibre GL | Maps |
+| qrcode.react | The square an authenticator app scans |
 | lucide-react | The show-password icon only. The other icons are in `ops/icons.tsx` |
 
 ---
