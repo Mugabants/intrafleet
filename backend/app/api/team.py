@@ -14,12 +14,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import Principal, audit, tenant
-from app.core.config import get_settings
 from app.core.security import (create_access_token, hash_password, hash_refresh, login_throttle, new_refresh_token,
                                verify_password)
+from app.core.sessions import end_all_sessions, start_session
 from app.db import get_db
 from app.invite_mail import send_invite
-from app.models import Invitation, Membership, Organization, PlatformInvitation, RefreshToken, Role, User
+from app.models import Invitation, Membership, Organization, PlatformInvitation, Role, User
 
 router = APIRouter()
 
@@ -98,8 +98,7 @@ def remove_member(user_id: uuid.UUID, p: Principal = Depends(tenant(ADMIN)), db:
     db.flush()
     # no organization left: end their sessions too
     if db.scalar(select(func.count()).select_from(Membership).where(Membership.user_id == user_id)) == 0:
-        for rt in db.scalars(select(RefreshToken).where(RefreshToken.user_id == user_id, RefreshToken.revoked.is_(False))):
-            rt.revoked = True
+        end_all_sessions(db, user_id)
     audit(db, p, "member_remove", "user", str(user_id))
     db.commit()
 
@@ -217,9 +216,7 @@ def accept_invite(token: str, body: AcceptIn, request: Request, response: Respon
             db.add(Membership(user_id=user.id, organization_id=inv.organization_id, role=inv.role))
         org_id, role = inv.organization_id, inv.role
     inv.accepted_at = _now()
-    raw, hashed = new_refresh_token()
-    db.add(RefreshToken(user_id=user.id, token_hash=hashed,
-                        expires_at=_now() + timedelta(days=get_settings().refresh_token_days)))
+    raw = start_session(db, user.id)
     audit(db, Principal(user.id, org_id, role), "admin_invite_accept" if platform else "invite_accept",
           "invitation", str(inv.id))
     db.commit()

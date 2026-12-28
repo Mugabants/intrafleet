@@ -19,7 +19,7 @@ COLUMNS = [("vehicles", "tracker_assigned_at", "TIMESTAMPTZ"),
            ("alerts", "lat", "FLOAT"), ("alerts", "lon", "FLOAT"), ("alerts", "email_status", "VARCHAR(20)"),
            ("alerts", "zone_id", "UUID"), ("alerts", "place", "VARCHAR(160)"),
            ("vehicles", "sms_number", "VARCHAR(20)"), ("vehicles", "tracker_sms_status", "VARCHAR(20)"),
-           ("vehicles", "tracker_sms_at", "TIMESTAMPTZ")]
+           ("vehicles", "tracker_sms_at", "TIMESTAMPTZ"), ("refresh_tokens", "family", "UUID")]
 
 
 def column_sql(kind: str, dialect: Dialect) -> str:

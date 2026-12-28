@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, EmailStr, Field, model_validator
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -14,10 +14,11 @@ from app.api.deps import Principal, audit, platform_admin
 from app.api.records import REGISTRATION_TAKEN, add_vehicle
 from app.api.team import INVITE_DAYS
 from app.core.security import create_access_token, new_refresh_token
+from app.core.sessions import end_all_sessions
 from app.core.text import Registration, required_text, slugify
 from app.db import get_db
 from app.invite_mail import send_invite
-from app.models import Invitation, Membership, Organization, PlatformInvitation, RefreshToken, Role, User, Vehicle
+from app.models import Invitation, Membership, Organization, PlatformInvitation, Role, User, Vehicle
 from app.traccar.client import TraccarClient, TraccarError
 
 router = APIRouter(prefix="/platform", tags=["platform"])
@@ -318,6 +319,6 @@ def remove_admin(user_id: uuid.UUID, p: Principal = Depends(platform_admin), db:
     if len(_admins(db)) <= 1:
         raise HTTPException(409, "There must always be at least one Intrafleet admin")
     user.is_super_admin = False
-    db.execute(update(RefreshToken).where(RefreshToken.user_id == user.id).values(revoked=True))
+    end_all_sessions(db, user.id)
     audit(db, p, "admin_remove", "user", str(user.id))
     db.commit()

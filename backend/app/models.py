@@ -97,6 +97,8 @@ class RefreshToken(UUIDPk, Stamped, Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+    # the sign-in this token descends from (see core/sessions.py); empty on tokens from before that existed
+    family: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
 
 
 class Driver(UUIDPk, Stamped, Base):

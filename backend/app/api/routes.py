@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 from app.analytics import engine as an
 from app.api.deps import Principal, audit, get_principal, tenant
 from app.api.records import _bump_odometer, add_vehicle, check_fuel_refs, close_assignment, to_utc
-from app.core.security import (create_access_token, hash_refresh, hash_password, login_throttle,
-                               new_refresh_token, verify_password)
+from app.core.security import create_access_token, hash_password, hash_refresh, login_throttle, verify_password
+from app.core.sessions import end_all_sessions, end_copied_session, family_of, start_session, use_token
 from app.core.config import get_settings
 from app.core.text import Litres, Money, OdometerKm, PricePerLitre, Registration
 from app.db import get_db
@@ -89,9 +89,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
         if m is None:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "No organization membership")
         org_id, role = m.organization_id, m.role
-    raw, hashed = new_refresh_token()
-    db.add(RefreshToken(user_id=user.id, token_hash=hashed,
-                        expires_at=datetime.now(timezone.utc) + timedelta(days=get_settings().refresh_token_days)))
+    raw = start_session(db, user.id)
     audit(db, Principal(user.id, org_id, role), "login")
     db.commit()
     _set_refresh_cookie(response, raw)
@@ -110,12 +108,16 @@ def refresh(request: Request, response: Response, body: RefreshIn | None = None,
     raw_in = (body.refresh_token if body else None) or request.cookies.get(REFRESH_COOKIE)
     if not raw_in:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not signed in")
-    rt = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh(raw_in)))
-    now = datetime.now(timezone.utc)
-    if rt is None or rt.revoked or rt.expires_at.replace(tzinfo=rt.expires_at.tzinfo or timezone.utc) < now:
+    rt = use_token(db, raw_in)  # each refresh token is single-use
+    if rt is None:
+        owner = end_copied_session(db, raw_in)
+        if owner:
+            audit(db, None, "session_ended_copied_token", "user", str(owner))
+            db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid refresh token")
-    rt.revoked = True  # rotation: each refresh token is single-use
     user = db.get(User, rt.user_id)
+    if not user.is_active:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Inactive user")
     want = body.organization_id if body else None
     org_id, role = None, Role.super_admin
     if user.is_super_admin:
@@ -127,8 +129,7 @@ def refresh(request: Request, response: Response, body: RefreshIn | None = None,
         if m is None:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "No organization membership")
         org_id, role = m.organization_id, m.role
-    raw, hashed = new_refresh_token()
-    db.add(RefreshToken(user_id=user.id, token_hash=hashed, expires_at=now + timedelta(days=get_settings().refresh_token_days)))
+    raw = start_session(db, user.id, family_of(rt))
     db.commit()
     _set_refresh_cookie(response, raw)
     return TokenOut(access_token=create_access_token(user.id, org_id, role.value), refresh_token=raw)
@@ -221,9 +222,13 @@ def change_password(body: PasswordChangeIn, p: Principal = Depends(get_principal
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choose a password different from the current one")
     user.password_hash = hash_password(body.new_password)
     user.must_change_password = False
+    end_all_sessions(db, user.id)  # whoever knew the old password is signed out; this browser gets a new session
+    raw = start_session(db, user.id)
     audit(db, p, "password_change", "user", str(user.id))
     db.commit()
-    return Response(status_code=204)
+    response = Response(status_code=204)
+    _set_refresh_cookie(response, raw)
+    return response
 
 
 @router.get("/auth/me", tags=["auth"])
