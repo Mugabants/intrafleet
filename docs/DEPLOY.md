@@ -168,6 +168,20 @@ PC. It is free on EC2.
 `ssh intrafleet` now works, and so does `-Server intrafleet` in the two scripts in this guide. Once it does, remove the PC's
 SSH rule from the security group.
 
+## An admin lost their phone
+
+Try these in order:
+
+1. **A recovery code.** On the sign-in page choose "I don't have my phone" and enter one of the saved codes. Then open
+   Admin > Admins > **New phone**, which takes a second recovery code.
+2. **Another Intrafleet admin.** Admin > Admins > **Reset two-step**. First make sure it's really them asking, for
+   example by calling them. They sign in with their password and connect the new phone.
+3. **The server**, when there is no other admin:
+
+   ```bash
+   dc exec backend python scripts/reset_two_step.py you@example.com
+   ```
+
 ## Updating
 
 ```bash

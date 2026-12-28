@@ -15,7 +15,7 @@ Multi-tenant fleet management built on top of [Traccar](https://www.traccar.org/
 - **Trips**: dispatch plans trips, marks them started and arrived (with odometer and delivered/failed drops), or logs past ones. Routes and Analytics are worked out from these trips.
 - **Team and invitations**: company admins invite staff by email address and role. The one-time link is emailed to them, and shown to copy as well. The invitee picks a password (or uses an existing account) and is signed straight in. Admins can change roles and remove people; removal ends access at once.
 - **Multi-tenancy and RBAC**: every request is scoped to the caller's organisation. A request for another tenant's vehicle or device returns 404.
-- **Auth**: Argon2 password hashing, short-lived access tokens, rotating refresh tokens and login throttling.
+- **Auth**: Argon2 password hashing, short-lived access tokens, rotating refresh tokens and login throttling. Intrafleet admins also need a code from an authenticator app.
 - **Analytics**: 12-week trends for on-time arrivals, delivery success, vehicles in use and cost per km, worked out from the trips and costs that were entered.
 - **Honest data**: when inputs are missing, metrics show "Unavailable" instead of zero. Demo data is flagged and labelled in the UI, and so is the one panel still on sample data (idle time on the Fuel page).
 - **Teltonika trackers**: Traccar listens on port 5027 (TCP/UDP). There is a script to register a tracker against an organisation.
@@ -98,6 +98,9 @@ python scripts\make_admin.py you@example.com
 ```
 
 An Intrafleet admin can't also be a user in a client account: use a separate email for each.
+
+The first time an admin signs in, they connect an authenticator app (Google Authenticator, Microsoft Authenticator or
+similar) and save ten recovery codes. See [DEPLOY.md](docs/DEPLOY.md#an-admin-lost-their-phone) for a lost phone.
 
 ## Running everything in Docker
 

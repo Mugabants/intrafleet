@@ -17,6 +17,7 @@ Legend: ✅ working · 🟡 partly done, or not fully checked · ⬜ not started
 - ✅ Live on one server with Docker Compose, HTTPS through Caddy, and daily database backups that are also copied to a PC
 - ✅ A real Teltonika FMC920 reports through Traccar to the live map
 - ✅ Sign-in with rotating refresh tokens, a limit on failed attempts, and a forced change of temporary passwords
+- ✅ Two-step sign-in for Intrafleet admins: authenticator app, recovery codes, and a reset by another admin
 - ✅ Separate client accounts, three staff roles and an audit log
 - ✅ Admin area: clients, trackers, Intrafleet admins and "View as client"
 - ✅ Team page: one-time invitation links, emailed and shown to copy
@@ -45,8 +46,7 @@ Legend: ✅ working · 🟡 partly done, or not fully checked · ⬜ not started
 
 - 🟡 Driver score, fuel anomaly, utilisation and route adherence formulas (`backend/app/analytics/engine.py`): tested,
   but no page uses them
-- 🟡 Tables for plans and subscriptions, and columns for two-step sign-in, receipt files and assigning alerts: nothing
-  uses them
+- 🟡 Tables for plans and subscriptions, and columns for receipt files and assigning alerts: nothing uses them
 
 ## Not started
 
@@ -54,7 +54,7 @@ Legend: ✅ working · 🟡 partly done, or not fully checked · ⬜ not started
 - ⬜ Push updates instead of polling
 - ⬜ A separate worker, needed before running more than one backend process
 - ⬜ A database migration tool. `app.init_db` adds tables and columns, but can't change or remove them
-- ⬜ Two-step sign-in, receipt uploads, plans and billing
+- ⬜ Two-step sign-in for client users (Intrafleet admins have it), receipt uploads, plans and billing
 - ⬜ Switching between clients for someone who belongs to more than one (sign-in opens the first)
 - ⬜ XLSX and PDF reports
 

@@ -17,7 +17,7 @@ AWS set-up is not managed as code, so AWS changes were made in the console and t
 | 3 | SAML bypass | N/A | N/A | No SAML |
 | 4 | nOAuth | N/A | N/A | No sign-in through other services |
 | 5 | GraphQL aliases | N/A | N/A | No GraphQL |
-| 6 | 2FA replay | N/A | N/A | There is no 2FA yet (see "Still open") |
+| 6 | 2FA replay | N/A (no 2FA) | SAFE | Two-step sign-in was added for Intrafleet admins. Each code works once, and wrong codes are limited to 5 in 5 minutes from one address and 10 an hour for one account: `core/two_step.py`, `test_two_step.py` |
 | 7 | ReDoS | SAFE | SAFE | The few patterns used on input are simple, without nested repeats |
 | 8 | JWT algorithm confusion | VULNERABLE (low) | FIXED | The algorithm was already fixed to HS256. Tokens must now also carry expiry, issue time, user, issuer and audience: `backend/app/core/security.py`, `test_tokens.py` |
 | 9 | Request smuggling | SAFE | SAFE | Current Caddy, h11 and httptools; a malformed `Transfer-Encoding` was refused. No full attack test on the live site |
@@ -40,6 +40,7 @@ AWS set-up is not managed as code, so AWS changes were made in the console and t
 | Password guessing | VULNERABLE: 40 accounts could be tried from one address; changing a password had no limit | FIXED | 5 wrong passwords for one account from one address and 30 from one address in 5 minutes, 20 for one account from everywhere in 15 minutes, 5 when changing a password. `test_sign_in_limits.py`, `test_throttle.py` |
 | Sessions after a password change | VULNERABLE: other browsers stayed signed in | FIXED | All other sessions end. `core/sessions.py`, `test_sessions.py` |
 | Copied session cookie | VULNERABLE: reuse went unnoticed | FIXED | A used token that comes back later ends that session and is written to the audit log |
+| Admin accounts protected by a password alone | VULNERABLE: they can see every client | FIXED | An admin can do nothing until an authenticator app is connected. An invitation can't be used to skip the code. `test_two_step.py` |
 | Huge requests | VULNERABLE: a 30 MB sign-in was read and sent back | FIXED | Over 1 MB is refused by Caddy and by the API; error answers no longer repeat what was sent. `test_request_limits.py` |
 | Security headers | VULNERABLE: none | FIXED | Content Security Policy, no framing, nosniff, referrer policy, HSTS. `frontend/tests/headers.test.mjs` |
 | Example secrets | VULNERABLE: the database password had a default | FIXED | No default, and the API refuses to start in production with an example or short secret. `test_production_settings.py` |
@@ -70,7 +71,7 @@ AWS set-up is not managed as code, so AWS changes were made in the console and t
 
 ## How it was verified
 
-- 370 backend tests and 4 header tests pass, run on the exact package versions that will be installed. The new tests were
+- 406 backend tests and 4 header tests pass, run on the exact package versions that will be installed. The new tests were
   seen failing before their fix.
 - The original attacks were repeated on a local copy: 40 accounts from one address are cut off, the sixth wrong password
   in a password change is refused, and a 30 MB sign-in gets a 33-byte refusal.
@@ -81,8 +82,12 @@ AWS set-up is not managed as code, so AWS changes were made in the console and t
   the internal ports are closed, the home page map loads in Chrome, and ten API pages answer correctly over a read-only
   connection. Existing sign-ins were kept, and no errors were logged.
 
+- Two-step sign-in was tried from start to finish in Chrome on a local copy: set-up, wrong code, signing in, recovery code,
+  new phone, reset by another admin, and a client user, who isn't asked for a code.
+
 ## Not verified
 
+- Two-step sign-in with a real phone. The codes match the published examples of the standard the apps use.
 - The password limits and the ending of sessions on the live site itself. They were tested on a local copy, because
   testing them live would lock out or sign out real people.
 - A full request smuggling test, on purpose, because it could disturb the live site.
@@ -95,17 +100,19 @@ AWS set-up is not managed as code, so AWS changes were made in the console and t
   15 minutes. Browsers already signed in, and addresses they have signed in from since the last restart, still work.
 - After a password change, another browser's current access token can still work for up to 15 minutes.
 - The limits are kept in memory, so restarting the API clears them.
+- Until an admin connects an app, someone who has their password could connect theirs first. Every admin should do it
+  soon.
+- The authenticator secrets are readable in the database and its backups, so keep the backups private.
 - The Content Security Policy still allows inline scripts, because Next.js needs them without a larger change.
 - Trackers are recognised only by their IMEI. That is how their protocol works.
 
 ## Still open
 
-1. Restart the server for a pending system update (2 to 5 minutes offline).
+1. Every Intrafleet admin connects an authenticator app and saves the recovery codes.
 2. Update Caddy when a new image comes out: the current one (2.11.9) is built with Go 1.27.3, and Go 1.27.5 has security
    fixes.
-3. Add 2FA, at least for Intrafleet admins, whose accounts can see every client.
-4. Give the API its own limited database login.
-5. Decide about the leftover AWS test resources: an empty Aurora cluster that allows internet access, two test functions,
+3. Give the API its own limited database login.
+4. Decide about the leftover AWS test resources: an empty Aurora cluster that allows internet access, two test functions,
    a bucket and two roles. Deleting them can't be undone.
-6. Encrypt the current disk (15 to 30 minutes offline, low priority).
-7. Check for package updates every month or so, now that versions are fixed.
+5. Encrypt the current disk (15 to 30 minutes offline, low priority).
+6. Check for package updates every month or so, now that versions are fixed.

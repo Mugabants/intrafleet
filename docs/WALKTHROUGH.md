@@ -206,7 +206,11 @@ that client sees it, with a banner, and anything changed there is logged under t
 **Trackers** lists every tracker with its IMEI, model, last report and client. Trackers are added here, then assigned to a
 client's vehicle, moved or unassigned. A client never sees a tracker's history from before they got it.
 
-The third tab, **Admins**, invites and removes other Intrafleet admins.
+The third tab, **Admins**, invites and removes other Intrafleet admins. It also shows who has two-step sign-in set up,
+resets it for someone who lost their phone, and moves yours to a new phone.
+
+Intrafleet admins sign in with their password and a code from an authenticator app. They connect the app the first time
+they sign in, and save ten recovery codes for the day they don't have their phone.
 
 ## Who can do what
 

@@ -93,7 +93,8 @@ ssh -i "$HOME\Downloads\LightsailDefaultKey.pem" -L 8082:localhost:8082 ubuntu@<
 dc exec backend python scripts/make_admin.py you@example.com
 ```
 
-It prints a one-time link. Open it, choose a password, and you're in the Admin area. From there:
+It prints a one-time link. Open it, choose a password, connect an authenticator app on your phone, save the recovery
+codes, and you're in the Admin area. From there:
 **Clients > New client** for each company (and Intrafleet Tech for your test car), then **Trackers > Add tracker**
 with the IMEI and **Assign** it.
 
