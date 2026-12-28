@@ -63,7 +63,7 @@ export default function Overview() {
           eyebrow="Live situational map"
           title="Fleet position"
           sub={`${vehicles.filter((v) => v.lat !== null).length} vehicles with a position · updates every ${Math.round(POLL_MS / 1000)} s`}
-          actions={<More href="/dashboard/live">Open live fleet</More>}
+          actions={<More href="/dashboard/live">Open live map</More>}
           flush
         >
           <FleetMap key={mapTheme} theme={mapTheme} accent={mapTheme === "dark" ? "#7fa1ff" : undefined} className="h-[360px] w-full overflow-hidden rounded-b-lg" vehicles={vehicles} trails={trails} glideMs={POLL_MS} scrollZoom={false} />
