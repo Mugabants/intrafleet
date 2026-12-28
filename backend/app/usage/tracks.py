@@ -25,7 +25,7 @@ from app.traccar.normalise import (MOVING_IGNITION_OFF_KMH, MOVING_THRESHOLD_KMH
 IMPOSSIBLE_KMH = 250.0               # a jump faster than this is a bad fix
 REPORT_GAP = timedelta(minutes=2)    # longer than this between reports: the driving time is unknown
 GAP_MOVED_M = 200.0                  # and only a clear change of place counts as distance
-STOP = timedelta(minutes=5)          # standing still this long ends a drive
+STOP = timedelta(minutes=10)         # standing still this long ends a drive
 LONG_GAP = timedelta(minutes=30)     # silence this long isn't part of any drive
 MIN_DRIVE_KM = 0.2
 

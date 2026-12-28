@@ -83,12 +83,21 @@ def test_one_bad_first_fix_does_not_hide_the_rest():
     assert t.distance_km == pytest.approx(10.0, abs=0.05)
 
 
-def test_drives_split_at_a_five_minute_stop():
+def test_drives_split_at_a_long_stop():
     wait = [pos(600 + s, 10_000, 0, ignition=False) for s in range(60, 1200, 60)]
     first, second = drives(cruise(0, 0, 600, 60) + wait + cruise(1800, 10_000, 300, 40))
     assert first.start == T0 and first.end == T0 + timedelta(seconds=600)
     assert first.totals.distance_km == pytest.approx(10, abs=0.05)
     assert second.start == T0 + timedelta(seconds=1800) and second.totals.top_speed_kmh == 40
+
+
+@pytest.mark.parametrize("minutes, count", [(6, 1), (9, 1), (10, 2), (11, 2)])
+def test_a_stop_ends_a_drive_from_ten_minutes(minutes, count):
+    leaves = 600 + minutes * 60
+    wait = [pos(s, 10_000, 0, ignition=False) for s in range(660, leaves, 60)]
+    found = drives(cruise(0, 0, 600, 60) + wait + cruise(leaves, 10_000, 300, 40))
+    assert len(found) == count
+    assert sum(d.totals.distance_km for d in found) == pytest.approx(13.33, abs=0.05)  # nothing lost either way
 
 
 def test_traffic_light_does_not_split_a_drive():
