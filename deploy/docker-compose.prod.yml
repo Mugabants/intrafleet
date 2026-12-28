@@ -27,7 +27,7 @@ services:
 
   # HTTPS in front of the website and API, with certificates from Let's Encrypt.
   caddy:
-    image: caddy:2
+    image: caddy:2.11.9
     restart: unless-stopped
     depends_on: [frontend, backend]
     environment:

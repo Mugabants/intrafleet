@@ -1,0 +1,7 @@
+# Never copied into the image: local secrets and build output.
+.env
+.env.*
+node_modules
+.next
+tests
+*.tsbuildinfo

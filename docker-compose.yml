@@ -7,7 +7,7 @@
 
 services:
   db:
-    image: postgres:16
+    image: postgres:16.16
     restart: unless-stopped
     environment:
       POSTGRES_USER: intrafleet
@@ -24,7 +24,7 @@ services:
   # One-off job: creates Traccar's own database and login inside the same Postgres.
   # Safe on every start, and works on an existing database volume too.
   traccar-db-init:
-    image: postgres:16
+    image: postgres:16.16
     depends_on:
       db: {condition: service_healthy}
     environment:
@@ -37,7 +37,7 @@ services:
     restart: "no"
 
   traccar:
-    image: traccar/traccar:6
+    image: traccar/traccar:6.18.1
     restart: unless-stopped
     depends_on:
       traccar-db-init: {condition: service_completed_successfully}
