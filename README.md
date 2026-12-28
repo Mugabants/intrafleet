@@ -49,7 +49,7 @@ Backend:
 ```powershell
 cd backend
 python -m venv .venv; .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # the API and what its tests need
 python -m pytest tests/unit            # pure logic, no database needed
 python -m pytest tests/integration
 python -m app.init_db                  # creates any missing tables (run again after pulling new tables)

@@ -224,7 +224,7 @@ Linking a tracker to a vehicle is done by Intrafleet admins, in the Admin area.
 
 ```powershell
 cd backend
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 python -m app.init_db
 python seed_demo.py
 uvicorn app.main:app --reload

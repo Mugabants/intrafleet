@@ -8,7 +8,7 @@ Legend: ✅ working · 🟡 partly done, or not fully checked · ⬜ not started
 
 - ✅ Backend: 310 tests pass (rules and calculations, routes, permissions, background jobs). Run them with
   `python -m pytest tests` in `backend`
-- ✅ Frontend: type checking passes (`npm run typecheck`)
+- ✅ Frontend: type checking passes (`npm run typecheck`), and the security headers are tested (`npm test`)
 - ⬜ Frontend: no automated component or browser tests
 
 ## Working
@@ -47,8 +47,6 @@ Legend: ✅ working · 🟡 partly done, or not fully checked · ⬜ not started
   but no page uses them
 - 🟡 Tables for plans and subscriptions, and columns for two-step sign-in, receipt files and assigning alerts: nothing
   uses them
-- 🟡 Libraries that are installed but unused: Alembic, Celery, Redis, slowapi, openpyxl, reportlab and websockets in the
-  backend; zustand, echarts, motion and clsx in the frontend
 
 ## Not started
 
@@ -64,5 +62,5 @@ Legend: ✅ working · 🟡 partly done, or not fully checked · ⬜ not started
 
 1. The `/api/socket` path and message shape against the installed Traccar, before building push updates.
 2. The unit of `engineHours`, before showing it.
-3. Backend library versions: `requirements.txt` gives minimums (`>=`), so a rebuild can bring in newer ones. The frontend
-   is fixed by `package-lock.json`.
+3. Library versions are exact: `requirements.txt` and `constraints.txt` for the backend, `package-lock.json` for the
+   frontend. They only get security fixes when someone updates them, so check them every month or so.

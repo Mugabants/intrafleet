@@ -219,7 +219,9 @@ top of the file stops the backend from starting.
 | Module | What it does |
 | --- | --- |
 | [core/config.py](../backend/app/core/config.py) | `Settings`, read once from the environment or `.env` through `get_settings()`. Refuses to start in production with the default `SECRET_KEY` |
-| [core/security.py](../backend/app/core/security.py) | Argon2 password hashing, signed access tokens, hashed refresh tokens, and a limit of 5 failed sign-ins in 5 minutes (kept in memory) |
+| [core/security.py](../backend/app/core/security.py) | Argon2 password hashing, signed access tokens, and limits on wrong passwords (kept in memory): 5 in 5 minutes for one account from one address, 30 in 5 minutes from one address, 20 in 15 minutes for one account from everywhere |
+| [core/sessions.py](../backend/app/core/sessions.py) | Signed-in browsers: starting a session, renewing it, ending it when a copied token comes back or the password changes |
+| [core/limits.py](../backend/app/core/limits.py) | Refuses requests over 1 MB, and keeps sent values out of error answers |
 | [core/text.py](../backend/app/core/text.py) | Shared input types such as `Registration`, `Money` and `OdometerKm`, with the largest values the database can hold |
 | [core/units.py](../backend/app/core/units.py) | Traccar's knots and metres to km/h and km |
 
@@ -421,7 +423,9 @@ dashboard, every page shows an error, not just the map.
 2. `lib/api.ts` keeps the access token in memory only, so a page reload loses it.
 3. On reload, or when a request gets a 401, `restoreSession()` trades the cookie for a new access token.
 4. Each refresh token works once and is replaced every time. Browser tabs therefore take turns, using a browser lock.
-   Two refreshing at once would sign one of them out.
+   Two refreshing one after the other with the same token would sign one of them out.
+5. A used token that comes back later was copied, so that whole session ends. Changing the password ends every other
+   session of that person.
 
 An Intrafleet admin using "View as client" gets an access token for that client. Anything they change is recorded under
 their own name, marked `as_admin`.
@@ -512,7 +516,7 @@ Breaking one of these causes a security hole or wrong figures, often without an 
 
 ## 11. Outside libraries
 
-**Backend** ([requirements.txt](../backend/requirements.txt))
+**Backend** ([requirements.txt](../backend/requirements.txt), exact versions; [constraints.txt](../backend/constraints.txt) fixes what they bring along)
 
 | Library | Used for |
 | --- | --- |
@@ -530,9 +534,6 @@ Breaking one of these causes a security hole or wrong figures, often without an 
 | MapLibre GL | Maps |
 | lucide-react | The show-password icon only. The other icons are in `ops/icons.tsx` |
 
-**Listed but not used by any code:** Alembic, Celery, Redis, slowapi, openpyxl, reportlab and websockets in the backend;
-zustand, echarts, motion and clsx in the frontend.
-
 ---
 
 ## 12. Tests
@@ -543,15 +544,18 @@ python -m pytest tests/unit          # rules and calculations, a few seconds
 python -m pytest tests/integration   # routes, permissions and jobs
 cd ../frontend
 npm run typecheck
+npm test                             # the security headers
 ```
 
 The integration tests use a temporary SQLite database, while the live site uses Postgres, so check new column types
 against both. [tests/conftest.py](../backend/tests/conftest.py) blanks the email password so tests can't send real
-email. The frontend has type checking but no automated tests.
+email. The frontend has type checking and a test of its security headers; the pages themselves have no automated tests.
 
 | Changing | Look at |
 | --- | --- |
 | Permissions | `test_tenant_isolation.py`, `test_platform.py`, `test_team.py` |
+| Sign-in and sessions | `test_sign_in_limits.py`, `test_sign_in_timing.py`, `test_sessions.py`, `test_tokens.py`, `test_throttle.py` |
+| Request limits and start-up checks | `test_request_limits.py`, `test_production_settings.py` |
 | Alerts | `test_speeding.py`, `test_geofence.py`, `test_towns.py`, `test_speed_runner.py`, `test_zone_runner.py` |
 | Distance and replay | `test_tracks.py`, `test_usage.py` |
 | Roads and places | `test_roads.py`, `test_last_road.py`, `test_places.py` |
