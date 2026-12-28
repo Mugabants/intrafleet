@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { LogoMark } from "@/components/Logo";
 import { IconLogout } from "@/components/ops/icons";
-import { ThemeToggle } from "@/components/ops/AppShell";
+import { ThemeToggle, TwoStepLink } from "@/components/ops/AppShell";
 import { api, ApiError, hasToken, logout, restoreSession, type Me } from "@/lib/api";
 
 /** The Admin area has its own frame: an admin who hasn't picked a client can't load the client pages' data. */
@@ -76,6 +76,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-ops-faint">Admin</span>
         </span>
         <span className="ml-auto hidden truncate text-[13px] text-ops-muted sm:block">{me.data.email}</span>
+        <TwoStepLink className="grid h-10 w-10 place-items-center rounded-md border border-ops-line text-ops-ink2 hover:bg-ops-canvas" />
         <ThemeToggle />
         <button
           type="button"

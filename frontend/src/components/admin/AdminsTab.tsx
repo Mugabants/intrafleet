@@ -96,7 +96,7 @@ export default function AdminsTab() {
                 <Td>{a.email}</Td>
                 <Td>{a.two_step ? <Pill tone="good">On</Pill> : <Pill tone="watch">Not set up</Pill>}</Td>
                 <Td className="whitespace-nowrap text-right">
-                  {a.is_you && <Link href="/two-step" className="px-2 text-[12.5px] font-semibold text-ops-blue hover:underline">New phone</Link>}
+                  {a.is_you && <Link href="/two-step" className="px-2 text-[12.5px] font-semibold text-ops-blue hover:underline">Manage two-step</Link>}
                   {!a.is_you && <RowButton onClick={() => setResetting(a)}>Reset password</RowButton>}
                   {!a.is_you && a.two_step && <ResetTwoStep name={a.full_name} busy={reset.isPending} onConfirm={() => reset.mutate(a.user_id)} />}
                   {!a.is_you && <DeleteButton what={`${a.full_name} as an admin`} busy={remove.isPending} onConfirm={() => remove.mutate(a.user_id)} />}

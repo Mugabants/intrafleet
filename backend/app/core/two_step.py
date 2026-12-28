@@ -26,6 +26,7 @@ from app.models import EmailCode, RecoveryCode, User
 STEP_SECONDS = 30
 RECOVERY_CODES = 10
 EMAIL_CODE_MINUTES = 10
+Purpose = Literal["sign in", "change"]  # what an emailed code is for; it does nothing else
 
 
 def current_step() -> int:
@@ -72,21 +73,21 @@ def use_code(db: Session, user: User, typed: str) -> Literal["app", "recovery"] 
     return "recovery" if spent.rowcount == 1 else None
 
 
-def new_email_code(db: Session, user: User) -> str:
+def new_email_code(db: Session, user: User, purpose: Purpose) -> str:
     """A code to email. It replaces the one before. The caller commits."""
     cancel_email_code(db, user.id)
     code = f"{secrets.randbelow(1_000_000):06d}"
-    db.add(EmailCode(user_id=user.id, code_hash=_email_hash(user, code),
+    db.add(EmailCode(user_id=user.id, code_hash=_email_hash(user, code, purpose),
                      expires_at=datetime.now(timezone.utc) + timedelta(minutes=EMAIL_CODE_MINUTES)))
     return code
 
 
-def use_email_code(db: Session, user: User, typed: str) -> bool:
-    """Spend an emailed code, for signing in only: use_code() guards the change to another phone."""
+def use_email_code(db: Session, user: User, typed: str, purpose: Purpose) -> bool:
+    """Spend an emailed code."""
     if user.password_by_link:
         return False
     spent = db.execute(delete(EmailCode).where(EmailCode.user_id == user.id,
-                                               EmailCode.code_hash == _email_hash(user, tidy(typed)),
+                                               EmailCode.code_hash == _email_hash(user, tidy(typed), purpose),
                                                EmailCode.expires_at > datetime.now(timezone.utc)))
     return spent.rowcount == 1
 
@@ -95,8 +96,8 @@ def cancel_email_code(db: Session, user_id: uuid.UUID) -> None:
     db.execute(delete(EmailCode).where(EmailCode.user_id == user_id))
 
 
-def _email_hash(user: User, code: str) -> str:
-    return hash_refresh(f"{user.id}:{code}")
+def _email_hash(user: User, code: str, purpose: Purpose) -> str:
+    return hash_refresh(f"{user.id}:{purpose}:{code}")
 
 
 def new_recovery_codes(db: Session, user: User) -> list[str]:

@@ -31,11 +31,23 @@ def send_reset(*, email: str, name: str | None, token: str, hours: int) -> str:
     return send_email([email], "Choose a new Intrafleet password", body, sender="Intrafleet")
 
 
-def send_code(*, email: str, name: str | None, code: str, minutes: int) -> str:
-    """Returns the mailer's status, like send_invite."""
+def send_code(*, email: str, name: str | None, code: str, minutes: int, change: bool = False) -> str:
+    """A code for signing in, or with `change` for changing two-step sign-in. Returns the mailer's status."""
+    name = " ".join((name or "").split())
+    what, doing = ("code to change two-step sign-in", "changing it") if change else ("sign-in code", "signing in")
+    body = (f"Hello{' ' + name if name else ''},\n\n"
+            f"Your Intrafleet {what} is {code}\n\n"
+            f"It works once, for {minutes} minutes. Never give it to anyone, whoever they say they are.\n\n"
+            f"If you aren't {doing} right now, someone knows your password. Change it straight away.\n")
+    return send_email([email], f"Your Intrafleet {what}", body, sender="Intrafleet")
+
+
+def send_two_step_changed(*, email: str, name: str | None) -> str:
+    """Tells the owner that an authenticator app was connected, in case it wasn't them."""
     name = " ".join((name or "").split())
     body = (f"Hello{' ' + name if name else ''},\n\n"
-            f"Your Intrafleet sign-in code is {code}\n\n"
-            f"It works once, for {minutes} minutes. Never give it to anyone, whoever they say they are.\n\n"
-            "If you aren't signing in right now, someone knows your password. Change it straight away.\n")
-    return send_email([email], "Your Intrafleet sign-in code", body, sender="Intrafleet")
+            "An authenticator app was just connected to your Intrafleet account. Only its codes work now, and your "
+            "earlier recovery codes stopped working.\n\n"
+            "If this was you, there's nothing to do. If not, ask another Intrafleet admin straight away to reset your "
+            "two-step sign-in, and change your password.\n")
+    return send_email([email], "Your two-step sign-in was changed", body, sender="Intrafleet")
