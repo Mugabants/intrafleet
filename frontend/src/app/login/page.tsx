@@ -6,7 +6,15 @@ import { FormEvent, useEffect, useState } from "react";
 import { CodeField } from "@/components/CodeField";
 import { Lockup } from "@/components/Logo";
 import { PasswordField } from "@/components/PasswordField";
-import { CODE_REQUIRED, homePath, login, restoreSession } from "@/lib/api";
+import { CODE_REQUIRED, emailCode, homePath, login, restoreSession } from "@/lib/api";
+
+/** Where an Intrafleet admin's code comes from. */
+type Way = "app" | "email" | "recovery";
+const WAYS: Record<Way, { label: string; link: string }> = {
+  app: { label: "Code from the app", link: "Use the app" },
+  email: { label: "Code from the email", link: "Email me a code" },
+  recovery: { label: "Recovery code", link: "Use a recovery code" },
+};
 
 export default function LoginPage() {
   const router = useRouter();
@@ -16,7 +24,8 @@ export default function LoginPage() {
   // Intrafleet admins: the password was right, now the code. Kept in memory only, until this page is left.
   const [waiting, setWaiting] = useState<{ email: string; password: string } | null>(null);
   const [code, setCode] = useState("");
-  const [recovery, setRecovery] = useState(false);
+  const [way, setWay] = useState<Way>("app");
+  const [notice, setNotice] = useState<string | null>(null);
 
   // Already signed in on this browser? Go straight to the dashboard.
   useEffect(() => {
@@ -27,23 +36,51 @@ export default function LoginPage() {
     });
   }, [router, qc]);
 
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (waiting) {
+      if (!code.trim()) return setError("Enter the code.");
+      return signIn(waiting.email, waiting.password, code);
+    }
     const f = new FormData(e.currentTarget);
-    const email = waiting?.email ?? String(f.get("email") ?? "").trim();
-    const password = waiting?.password ?? String(f.get("password") ?? "");
-    if (!email || !password) {
-      setError("Enter your email and password.");
-      return;
-    }
-    if (waiting && !code.trim()) {
-      setError("Enter the code.");
-      return;
-    }
+    const email = String(f.get("email") ?? "").trim();
+    const password = String(f.get("password") ?? "");
+    if (!email || !password) return setError("Enter your email and password.");
+    signIn(email, password);
+  }
+
+  async function sendEmail() {
+    if (!waiting || busy) return;
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
-      await login(email, password, waiting ? code : undefined);
+      await emailCode(waiting.email, waiting.password);
+      setNotice(way === "email" ? "We sent a new code. The one before no longer works." : null);
+      setWay("email");
+      setCode("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The email couldn't be sent");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function choose(next: Way) {
+    if (next === "email") return void sendEmail();
+    setWay(next);
+    setCode("");
+    setError(null);
+    setNotice(null);
+  }
+
+  async function signIn(email: string, password: string, typed?: string) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await login(email, password, typed);
       qc.clear(); // nothing loaded for the previous person or client carries over
       router.push(await homePath().catch(() => "/dashboard"));
     } catch (err) {
@@ -77,13 +114,22 @@ export default function LoginPage() {
           <p className="mt-1 text-[13.5px] text-ops-muted">
             {!waiting
               ? "Use the account your fleet administrator set up for you."
-              : recovery
+              : way === "recovery"
                 ? "Enter one of the recovery codes you saved. It works once."
-                : "Open the authenticator app on your phone and enter the code for Intrafleet."}
+                : way === "email"
+                  ? `We sent a code to ${waiting.email}. It works for 10 minutes. Check your spam folder too.`
+                  : "Open the authenticator app on your phone and enter the code for Intrafleet."}
           </p>
           {waiting ? (
             <div className="mt-8">
-              <CodeField label={recovery ? "Recovery code" : "Code from the app"} value={code} onChange={setCode} recovery={recovery} />
+              <CodeField
+                key={way}
+                label={WAYS[way].label}
+                value={code}
+                onChange={setCode}
+                recovery={way === "recovery"}
+                onComplete={(c) => signIn(waiting.email, waiting.password, c)}
+              />
             </div>
           ) : (
             <div className="mt-8 space-y-4">
@@ -93,7 +139,7 @@ export default function LoginPage() {
                   name="email"
                   type="email"
                   required
-                  autoComplete="email"
+                  autoComplete="username"
                   className="mt-1.5 h-11 w-full rounded-md border border-ops-line bg-ops-panel px-3 text-[15px] font-normal text-ops-ink focus:border-ops-blue"
                 />
               </label>
@@ -103,6 +149,7 @@ export default function LoginPage() {
               </Link>
             </div>
           )}
+          {notice && <p role="status" className="mt-4 text-[13px] text-ops-ink2">{notice}</p>}
           {error && (
             <p role="alert" className="mt-4 rounded-md border border-ops-coral/30 bg-ops-coralsoft px-3 py-2 text-[13px] text-ops-coral">
               {error}
@@ -115,27 +162,26 @@ export default function LoginPage() {
             {busy ? "Signing in…" : "Sign in"}
           </button>
           {waiting && (
-            <div className="mt-4 flex justify-between text-[13px]">
-              <button
-                type="button"
-                onClick={() => {
-                  setRecovery(!recovery);
-                  setCode("");
-                  setError(null);
-                }}
-                className="font-semibold text-ops-blue hover:underline"
-              >
-                {recovery ? "Use the app instead" : "I don't have my phone"}
-              </button>
+            <div className="mt-5 text-[13px]">
+              <p className="text-ops-muted">{way === "email" ? "No email, or another way in?" : "Can't get this code?"}</p>
+              <div className="mt-1.5 flex flex-col items-start gap-2">
+                {way === "email" && (
+                  <button type="button" disabled={busy} onClick={sendEmail} className="font-semibold text-ops-blue hover:underline">Send a new code</button>
+                )}
+                {(Object.keys(WAYS) as Way[]).filter((w) => w !== way).map((w) => (
+                  <button key={w} type="button" disabled={busy} onClick={() => choose(w)} className="font-semibold text-ops-blue hover:underline">{WAYS[w].link}</button>
+                ))}
+              </div>
               <button
                 type="button"
                 onClick={() => {
                   setWaiting(null);
-                  setRecovery(false);
+                  setWay("app");
                   setCode("");
                   setError(null);
+                  setNotice(null);
                 }}
-                className="text-ops-muted hover:text-ops-ink"
+                className="mt-4 text-ops-muted hover:text-ops-ink"
               >
                 Back
               </button>

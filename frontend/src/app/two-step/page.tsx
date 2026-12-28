@@ -51,11 +51,11 @@ export default function TwoStepPage() {
     run(async () => setSetup(await api<Setup>("/auth/two-step/setup", { method: "POST", body: JSON.stringify(replacing ? { code } : {}) })));
   }
 
-  function confirm(e: FormEvent) {
-    e.preventDefault();
-    if (!code.trim()) return setError("Enter the code your app shows.");
+  function confirm(typed: string) {
+    if (busy) return;
+    if (!typed.trim()) return setError("Enter the code your app shows.");
     run(async () => {
-      const r = await api<{ recovery_codes: string[] }>("/auth/two-step/confirm", { method: "POST", body: JSON.stringify({ code }) });
+      const r = await api<{ recovery_codes: string[] }>("/auth/two-step/confirm", { method: "POST", body: JSON.stringify({ code: typed }) });
       qc.clear(); // pages that were refused a moment ago load again
       setRecovery(r.recovery_codes);
     });
@@ -96,7 +96,7 @@ export default function TwoStepPage() {
     );
   } else if (setup) {
     step = (
-      <form onSubmit={confirm} noValidate>
+      <form onSubmit={(e) => { e.preventDefault(); confirm(code); }} noValidate>
         <Heading title="Scan this with your app" sub="In your authenticator app, choose to add an account and point the camera at this square." />
         <div className="mt-6 grid place-items-center rounded-md border border-ops-line bg-white p-4">
           <QRCodeSVG value={setup.uri} size={196} marginSize={2} title="QR code for your authenticator app" />
@@ -108,7 +108,7 @@ export default function TwoStepPage() {
           On your phone now? <a href={setup.uri} className="font-semibold text-ops-blue hover:underline">Open your authenticator app</a>
         </p>
         <div className="mt-5">
-          <CodeField label="Code from the app" value={code} onChange={setCode} />
+          <CodeField label="Code from the app" value={code} onChange={setCode} onComplete={confirm} />
         </div>
         {alert}
         <button disabled={busy} className={button}>{busy ? "Checking…" : "Turn on"}</button>
@@ -129,6 +129,11 @@ export default function TwoStepPage() {
             title="Set up two-step sign-in"
             sub="Intrafleet admins can see every client, so a password alone isn't enough. You'll also need a code from an app on your phone. Install Google Authenticator, Microsoft Authenticator or a similar app first."
           />
+        )}
+        {!alert && (
+          <p className="mt-3 text-[13px] text-ops-muted">
+            Want your phone to fill in the code for you? Use the app that saves your passwords, such as Apple&apos;s Passwords app on an iPhone. Google Authenticator only lets you copy it.
+          </p>
         )}
         {alert}
         <button disabled={busy} className={button}>{busy ? "One moment…" : "Continue"}</button>

@@ -143,6 +143,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 
+/** For an Intrafleet admin who can't open their authenticator app: a sign-in code by email. */
+export const emailCode = (email: string, password: string) =>
+  api<void>("/auth/login/email-code", { method: "POST", body: JSON.stringify({ email, password }) });
+
 export async function login(email: string, password: string, code?: string) {
   const r = await api<{ access_token: string }>("/auth/login", {
     method: "POST",
