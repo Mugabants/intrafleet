@@ -81,6 +81,67 @@ def test_viewer_can_mark_seen(env):
     assert c.get(f"{API}/alerts?status=all", headers=h["viewer"]).json()[0]["status"] == "acknowledged"
 
 
+def _seen_all(c, h, through):
+    return c.post(f"{API}/alerts/seen", json={"through": through}, headers=h)
+
+
+def test_viewer_can_mark_all_seen(env):
+    c, h, S = env
+    vid = _vehicle(c, h["admin"])
+    for m in (5, 6, 7):
+        _alert(S, vid, m)
+    newest = c.get(f"{API}/alerts", headers=h["viewer"]).json()[0]["created_at"]
+    r = _seen_all(c, h["viewer"], newest)
+    assert r.status_code == 200 and r.json() == {"seen": 3}
+    assert c.get(f"{API}/alerts/count", headers=h["viewer"]).json() == {"open": 0}
+    assert {a["status"] for a in c.get(f"{API}/alerts?status=all", headers=h["viewer"]).json()} == {"acknowledged"}
+
+
+def test_mark_all_seen_keeps_alerts_that_came_in_later(env):
+    c, h, S = env
+    vid = _vehicle(c, h["admin"])
+    _alert(S, vid, 10)
+    on_screen = c.get(f"{API}/alerts", headers=h["viewer"]).json()[0]["created_at"]
+    later = _alert(S, vid, 1)
+    assert _seen_all(c, h["viewer"], on_screen).json() == {"seen": 1}
+    assert [a["id"] for a in c.get(f"{API}/alerts", headers=h["viewer"]).json()] == [later]
+
+
+def test_mark_all_seen_reads_the_time_zone(env):
+    from datetime import datetime, timedelta, timezone
+    c, h, S = env
+    _alert(S, _vehicle(c, h["admin"]), 30)
+    an_hour_ago = datetime.now(timezone.utc) - timedelta(hours=1)
+    assert _seen_all(c, h["viewer"], an_hour_ago.astimezone(timezone(timedelta(hours=2))).isoformat()).json() == {"seen": 0}
+
+
+def test_mark_all_seen_leaves_other_clients_alone(env):
+    c, h, S = env
+    _alert(S, _vehicle(c, h["admin"]), 5)
+    assert _seen_all(c, h["other"], "2100-01-01T00:00:00Z").json() == {"seen": 0}
+    assert c.get(f"{API}/alerts/count", headers=h["viewer"]).json() == {"open": 1}
+
+
+def test_mark_all_seen_is_logged_once(env):
+    from sqlalchemy import select
+
+    from app.models import AuditLog
+    c, h, S = env
+    vid = _vehicle(c, h["admin"])
+    _alert(S, vid, 5); _alert(S, vid, 6)
+    for _ in range(2):  # the second time there is nothing left to mark
+        _seen_all(c, h["viewer"], "2100-01-01T00:00:00Z")
+    with S() as db:
+        logged = list(db.scalars(select(AuditLog).where(AuditLog.action == "alerts_seen_all")))
+        assert len(logged) == 1 and logged[0].detail["count"] == 2
+
+
+def test_mark_all_seen_needs_sign_in_and_a_time(env):
+    c, h, _ = env
+    assert c.post(f"{API}/alerts/seen", json={"through": "2100-01-01T00:00:00Z"}).status_code == 401
+    assert c.post(f"{API}/alerts/seen", json={}, headers=h["viewer"]).status_code == 422
+
+
 def test_alert_from_other_org_404(env):
     c, h, S = env
     a = _alert(S, _vehicle(c, h["admin"]), 5)

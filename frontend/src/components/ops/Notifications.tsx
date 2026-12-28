@@ -20,10 +20,14 @@ function useOpenAlerts() {
   });
 }
 
+/** Marks one alert seen, or every open one up to a time. Alerts that arrive after that time stay open. */
 function useMarkSeen() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api<void>(`/alerts/${id}/seen`, { method: "POST" }),
+    mutationFn: (what: { id: string } | { through: string }) =>
+      "id" in what
+        ? api<unknown>(`/alerts/${what.id}/seen`, { method: "POST" })
+        : api<unknown>("/alerts/seen", { method: "POST", body: JSON.stringify(what) }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["alerts"] });
       qc.invalidateQueries({ queryKey: ["alerts-count"] });
@@ -38,6 +42,7 @@ export function NotificationBell({ urgent }: { urgent: number }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const rows = alerts.data ?? [];
+  const newest = rows[0];
 
   useEffect(() => {
     if (!open) return;
@@ -73,8 +78,16 @@ export function NotificationBell({ urgent }: { urgent: number }) {
         <div role="dialog" aria-label="Notifications" className="absolute right-0 top-12 z-50 w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-lg border border-ops-line bg-ops-panel shadow-float">
           <div className="flex items-center justify-between border-b border-ops-line px-4 py-3">
             <span className="text-[14px] font-semibold text-ops-ink">Notifications</span>
-            <span className="text-[12px] text-ops-muted">{rows.length === LIMIT ? `${LIMIT}+` : rows.length} open</span>
+            <span className="flex items-center gap-3 text-[12px] text-ops-muted">
+              {rows.length === LIMIT ? `${LIMIT}+` : rows.length} open
+              {newest && (
+                <button type="button" onClick={() => seen.mutate({ through: newest.created_at })} disabled={seen.isPending} className="font-semibold text-ops-blue hover:underline disabled:opacity-50">
+                  Mark all as seen
+                </button>
+              )}
+            </span>
           </div>
+          {seen.isError && <p role="alert" className="border-b border-ops-line px-4 py-2 text-[12.5px] text-ops-coral">Could not mark as seen. Try again.</p>}
           {rows.length === 0 ? (
             <p className="px-4 py-6 text-center text-[13px] text-ops-muted">No open alerts.</p>
           ) : (
@@ -89,7 +102,7 @@ export function NotificationBell({ urgent }: { urgent: number }) {
                     </span>
                     <span className="block text-[12px] text-ops-muted">{a.kind === "zone_exit" && a.place ? `${a.place} · ` : ""}{ago(a.started_at ?? a.created_at)}</span>
                   </span>
-                  <button type="button" onClick={() => seen.mutate(a.id)} disabled={seen.isPending} className="self-start text-[12px] font-semibold text-ops-blue hover:underline">
+                  <button type="button" onClick={() => seen.mutate({ id: a.id })} disabled={seen.isPending} className="self-start text-[12px] font-semibold text-ops-blue hover:underline">
                     Mark seen
                   </button>
                 </li>

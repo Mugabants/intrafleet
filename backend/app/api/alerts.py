@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import timezone
+from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import func, select
+from pydantic import BaseModel
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.api.deps import Principal, audit, tenant
@@ -40,6 +41,22 @@ def list_alerts(status: Literal["open", "all"] = "open", limit: int = Query(50, 
 def count_alerts(p: Principal = Depends(tenant()), db: Session = Depends(get_db)):
     n = db.scalar(select(func.count()).select_from(Alert).where(Alert.organization_id == p.org_id, Alert.status == "open"))
     return {"open": n or 0}
+
+
+class SeenAll(BaseModel):
+    through: datetime  # when the newest alert on the person's screen was created
+
+
+@router.post("/alerts/seen")
+def mark_all_seen(body: SeenAll, p: Principal = Depends(tenant()), db: Session = Depends(get_db)):
+    """Marks every open alert up to `through`. One that came in after it hasn't been seen yet, so it stays open."""
+    through = body.through.astimezone(timezone.utc) if body.through.tzinfo else body.through.replace(tzinfo=timezone.utc)
+    n = db.execute(update(Alert).where(Alert.organization_id == p.org_id, Alert.status == "open", Alert.created_at <= through)
+                   .values(status="acknowledged").execution_options(synchronize_session=False)).rowcount
+    if n:
+        audit(db, p, "alerts_seen_all", "alert", detail={"count": n})
+    db.commit()
+    return {"seen": n}
 
 
 @router.post("/alerts/{alert_id}/seen", status_code=204)
