@@ -23,3 +23,9 @@
 		reverse_proxy frontend:3000
 	}
 }
+
+# Other addresses (the bare domain, www, an old address) go to the same page on APP_DOMAIN.
+# The redirect is temporary, so browsers don't hold on to it if the address changes again.
+{$REDIRECT_DOMAINS} {
+	redir https://{$APP_DOMAIN}{uri}
+}

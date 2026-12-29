@@ -42,7 +42,13 @@ On the instance's **Networking** tab:
 
 **With a domain:** at your domain's DNS, add two `A` records pointing at the static IP:
 `app` (the web app) and `gps` (the trackers). Then `APP_DOMAIN=app.yourdomain.com`.
-On Cloudflare, `gps` must be **DNS only** (grey cloud).
+On Cloudflare, set both to **DNS only** (grey cloud), so Caddy can get its certificate and see visitors' real addresses.
+
+To make the bare domain and `www` work too, add `A` records for `@` and `www` with the same IP, and set
+`REDIRECT_DOMAINS=yourdomain.com, www.yourdomain.com`. They send people to `APP_DOMAIN`.
+
+**Changing the address later:** point the new name at the server first, then set `APP_DOMAIN` to it, add the old
+address to `REDIRECT_DOMAINS`, and run `dc up -d --no-deps backend caddy`. Old links keep working, and everyone signs in once more.
 
 **Without a domain:** use the free sslip.io name for your IP, with dashes:
 for IP `13.245.10.7` that's `APP_DOMAIN=app.13-245-10-7.sslip.io`, and trackers use the IP itself.

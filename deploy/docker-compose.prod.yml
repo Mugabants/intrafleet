@@ -32,6 +32,7 @@ services:
     depends_on: [frontend, backend]
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env}
+      REDIRECT_DOMAINS: ${REDIRECT_DOMAINS:-http://unused.invalid}  # empty = no other addresses
     ports:
       - "80:80"
       - "443:443"

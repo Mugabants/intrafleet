@@ -145,6 +145,7 @@ All settings live in `.env`; see [.env.example](.env.example) for the full list.
 | `POSTGRES_PASSWORD`, `TRACCAR_DB_PASSWORD` | Database passwords |
 | `TRACCAR_BASE_URL`, `TRACCAR_TOKEN` | Backend access to the Traccar API (server-side only) |
 | `APP_DOMAIN` | Production domain used by Caddy |
+| `REDIRECT_DOMAINS` | Optional: other addresses that send people to `APP_DOMAIN`, such as the bare domain, `www` or an old address |
 | `NEXT_PUBLIC_MAP_STYLE` | Optional MapLibre style URL (default: Carto Dark Matter) |
 | `SMTP_USER`, `SMTP_PASSWORD` | Gmail account and app password that send speed alert and invitation emails (see below) |
 

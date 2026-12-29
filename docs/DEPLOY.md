@@ -14,7 +14,7 @@ for HTTPS. Trackers connect straight to the server on port 5027.
 - A server running the latest Ubuntu LTS, with **at least 2 GB RAM** (Traccar, Postgres and the website build).
   Any VPS provider works (Hetzner, DigitalOcean, Vultr...).
 - A domain name. Two records point at the server's IP:
-  - `app.yourdomain` → the website. On Cloudflare this one can be proxied (orange cloud); set SSL/TLS mode to **Full (strict)**.
+  - `app.yourdomain` → the website. On Cloudflare, use **DNS only** (grey cloud): behind the proxy, the sign-in limits would see Cloudflare's address instead of each visitor's.
   - `gps.yourdomain` → for the trackers. On Cloudflare this one must be **DNS only** (grey cloud): Cloudflare's proxy doesn't pass tracker traffic.
 
 ## 1. Prepare the server
@@ -60,6 +60,7 @@ docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml ps
 ```
 
 Caddy fetches the HTTPS certificate for `APP_DOMAIN` on first start. The domain must already point at the server.
+Other addresses (the bare domain, `www`, an old address) can go in `REDIRECT_DOMAINS`, with commas between them; they send people to `APP_DOMAIN`.
 
 To save typing, add to `~/.bashrc`:
 ```bash
