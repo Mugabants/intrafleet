@@ -11,7 +11,7 @@ from app.core.security import hash_refresh, new_refresh_token
 from app.models import PasswordReset, User
 
 ASKED_HOURS = 1
-FROM_ADMIN_HOURS = 24
+FROM_ADMIN_HOURS = 4
 
 
 def _aware(dt: datetime) -> datetime:
@@ -32,7 +32,7 @@ def new_link(db: Session, user: User, hours: int) -> tuple[str, datetime]:
 def owner(db: Session, token: str) -> User | None:
     """Whose link this is. None if it is unknown, used or expired, or the account is switched off."""
     link = db.scalar(select(PasswordReset).where(PasswordReset.token_hash == hash_refresh(token)))
-    if link is None or _aware(link.expires_at) < datetime.now(timezone.utc):
+    if link is None or _aware(link.expires_at) <= datetime.now(timezone.utc):
         return None
     user = db.get(User, link.user_id)
     return user if user is not None and user.is_active else None
