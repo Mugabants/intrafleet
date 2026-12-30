@@ -86,15 +86,15 @@ def needs_travel_check(pos: NormPosition | None) -> bool:
             and pos.speed_kmh is not None and STILL_KMH <= pos.speed_kmh < MOVING_THRESHOLD_KMH)
 
 
-def travelled_m(latest: NormPosition, history: list[NormPosition]) -> float:
-    """Distance from the latest position to the farthest one fixed within TRAVEL_WINDOW before it."""
+def travelled_m(latest: NormPosition, history: list[NormPosition], window: timedelta = TRAVEL_WINDOW) -> float:
+    """Distance from the latest position to the farthest one fixed within `window` before it."""
     if latest.fix_time is None:
         return 0.0
     m_per_deg = 111_320.0
     return max((math.hypot((p.lat - latest.lat) * m_per_deg,
                            (p.lon - latest.lon) * m_per_deg * math.cos(math.radians(latest.lat)))
                 for p in history
-                if p.fix_time is not None and latest.fix_time - TRAVEL_WINDOW <= p.fix_time <= latest.fix_time),
+                if p.fix_time is not None and latest.fix_time - window <= p.fix_time <= latest.fix_time),
                default=0.0)
 
 

@@ -19,7 +19,10 @@ from app.core.config import get_settings
 
 
 class TraccarError(Exception):
-    pass
+    """maybe_sent: the connection broke after a command went out, so the tracker may have got it."""
+    def __init__(self, message: str, maybe_sent: bool = False) -> None:
+        super().__init__(message)
+        self.maybe_sent = maybe_sent
 
 
 def _iso(dt: datetime) -> str:
@@ -73,14 +76,16 @@ class TraccarClient:
             raise TraccarError(f"Traccar error {r.status_code}")
         return r.json()
 
-    async def send_command(self, device_id: int, data: str) -> str:
+    async def send_command(self, device_id: int, data: str, queue: bool = True) -> str:
         """Send a text command (e.g. Teltonika setparam) over the tracker's data link: "sent", or "queued" until
-        the tracker next connects."""
+        the tracker next connects. With queue=False a tracker that isn't connected is an error instead."""
+        attributes = {"data": data} if queue else {"data": data, "noQueue": True}
         try:
             r = await self._http.post("/commands/send",
-                                      json={"deviceId": device_id, "type": "custom", "attributes": {"data": data}})
+                                      json={"deviceId": device_id, "type": "custom", "attributes": attributes})
         except httpx.HTTPError as e:
-            raise TraccarError(f"Traccar unreachable: {type(e).__name__}") from None
+            raise TraccarError(f"Traccar unreachable: {type(e).__name__}",
+                               maybe_sent=not isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout))) from None
         if r.status_code in (401, 403):
             raise TraccarError("Traccar rejected credentials")
         if r.status_code >= 400:

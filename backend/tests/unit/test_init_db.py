@@ -148,3 +148,13 @@ def test_reset_two_step_from_the_server(tmp_path, capsys):
     assert reset_two_step.main(["only@x.io"], engine=eng) == 0
     with S() as db:
         assert db.query(User).one().mfa_secret is None and db.query(RecoveryCode).count() == 0
+
+
+def test_upgrade_adds_engine_cutoff_switched_off(tmp_path):
+    eng = create_engine(f"sqlite:///{tmp_path / 'old_engine.db'}")
+    with eng.begin() as c:
+        c.exec_driver_sql("CREATE TABLE vehicles (id CHAR(32) PRIMARY KEY, registration VARCHAR(20))")
+        c.exec_driver_sql("INSERT INTO vehicles VALUES ('v', 'AAA')")
+    assert "vehicles.engine_cutoff_fitted" in upgrade(eng)
+    with eng.connect() as c:
+        assert not c.exec_driver_sql("SELECT engine_cutoff_fitted FROM vehicles").scalar()

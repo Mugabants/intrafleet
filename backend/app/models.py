@@ -175,6 +175,8 @@ class Vehicle(UUIDPk, Stamped, Base):
     sms_number: Mapped[str | None] = mapped_column(String(20), nullable=True)  # the tracker texts this number
     tracker_sms_status: Mapped[str | None] = mapped_column(String(20), nullable=True)  # sent|queued|failed|no_tracker
     tracker_sms_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # a relay on the tracker can stop the engine. Set by Intrafleet admins once it is wired and tested (api/engine.py)
+    engine_cutoff_fitted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     zone_links: Mapped[list["VehicleZone"]] = relationship(lazy="selectin", viewonly=True)
 
     @property
@@ -284,6 +286,20 @@ class AuditLog(UUIDPk, Stamped, Base):
     entity: Mapped[str | None] = mapped_column(String(60), nullable=True)
     entity_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     detail: Mapped[dict] = mapped_column(JSON, default=dict)  # never put secrets here
+
+
+class EngineCommand(UUIDPk, Stamped, Base):
+    """Every time someone cut off an engine or turned it back on, and what the tracker answered."""
+    __tablename__ = "engine_commands"
+    __table_args__ = (Index("ix_engine_vehicle_time", "vehicle_id", "created_at"),)
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"), index=True)
+    vehicle_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("vehicles.id"))
+    device_id: Mapped[int] = mapped_column(Integer)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    action: Mapped[str] = mapped_column(String(10))  # cut|restore
+    status: Mapped[str] = mapped_column(String(10))  # sent|queued|confirmed|refused
+    problem: Mapped[str | None] = mapped_column(String(200), nullable=True)  # why it was refused
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class DriverAssignment(UUIDPk, Stamped, Base):

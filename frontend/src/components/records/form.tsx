@@ -119,6 +119,8 @@ export function Sheet({
   onClose,
   onSubmit,
   submitLabel,
+  busyLabel = "Saving…",
+  danger = false,
   busy,
   error,
   children,
@@ -129,6 +131,9 @@ export function Sheet({
   onClose: () => void;
   onSubmit: () => void;
   submitLabel: string;
+  busyLabel?: string;
+  /** a red button, for what can do harm */
+  danger?: boolean;
   busy?: boolean;
   error?: string | null;
   children: ReactNode;
@@ -188,9 +193,11 @@ export function Sheet({
             <button
               type="submit"
               disabled={busy}
-              className="min-h-[36px] rounded-md border border-ops-blue bg-ops-blue px-4 text-[13px] font-semibold text-ops-onblue hover:bg-ops-blue2 disabled:opacity-60"
+              className={`min-h-[36px] rounded-md border px-4 text-[13px] font-semibold disabled:opacity-60 ${
+                danger ? "border-ops-coral bg-ops-coralsoft text-ops-coral" : "border-ops-blue bg-ops-blue text-ops-onblue hover:bg-ops-blue2"
+              }`}
             >
-              {busy ? "Saving…" : submitLabel}
+              {busy ? busyLabel : submitLabel}
             </button>
           </div>
         </footer>

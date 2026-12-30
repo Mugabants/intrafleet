@@ -125,8 +125,11 @@ export function VehicleDetail({
   onFollow,
   onClose,
   driver,
+  engine,
 }: {
   driver?: string | null;
+  /** the engine's state and cut-off button (EngineControl) */
+  engine?: React.ReactNode;
   v: LiveVehicle;
   now: number;
   follow: boolean;
@@ -179,6 +182,7 @@ export function VehicleDetail({
         <Link href={`/dashboard/replay?v=${v.vehicle_id}`} className="mt-3 flex min-h-[34px] items-center justify-center rounded-md border border-ops-line text-[12.5px] font-semibold text-ops-ink hover:bg-ops-canvas">
           Replay last drive
         </Link>
+        {engine && <div className="mt-3 border-t border-ops-soft pt-3 empty:hidden">{engine}</div>}
       </footer>
     </section>
   );
@@ -192,8 +196,11 @@ export function VehicleSheet({
   onFollow,
   onClose,
   driver,
+  engine,
 }: {
   driver?: string | null;
+  /** the engine's state and cut-off button (EngineControl) */
+  engine?: React.ReactNode;
   v: LiveVehicle;
   now: number;
   follow: boolean;
@@ -274,6 +281,7 @@ export function VehicleSheet({
       <Link href={`/dashboard/replay?v=${v.vehicle_id}`} className="mt-1 inline-flex min-h-[36px] items-center text-[12.5px] font-semibold text-ops-blue">
         Replay last drive
       </Link>
+      {engine && <div className="mt-2 border-t border-ops-soft pt-2.5 empty:hidden">{engine}</div>}
     </section>
   );
 }

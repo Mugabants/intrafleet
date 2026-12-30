@@ -7,6 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.alerts import router as alerts_router
+from app.api.engine import router as engine_router
 from app.api.zones import router as zones_router
 from app.api.records import router as records_router
 from app.api.routes import router
@@ -61,6 +62,7 @@ app.include_router(platform_router, prefix="/api/v1")
 app.include_router(alerts_router, prefix="/api/v1")
 app.include_router(zones_router, prefix="/api/v1")
 app.include_router(usage_router, prefix="/api/v1")
+app.include_router(engine_router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["ops"])

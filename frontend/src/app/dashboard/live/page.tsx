@@ -1,6 +1,7 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
+import { CutEngineSheet, EngineControl } from "@/components/EngineControl";
 import FleetMap from "@/components/FleetMap";
 import { useOpsTheme } from "@/lib/ops/theme";
 import { StatusFilter, VehicleDetail, VehicleList, VehicleSheet } from "@/components/fleet";
@@ -17,6 +18,7 @@ function LiveFleet() {
   const rec = useFleetRecords();
   const [selectedId, setSelectedId] = useState<string | null>(params?.get("v") ?? null);
   const [follow, setFollow] = useState(false);
+  const [cutId, setCutId] = useState<string | null>(null); // whose engine is about to be cut off
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Set<VehicleStatus>>(new Set());
 
@@ -31,6 +33,9 @@ function LiveFleet() {
   const isDemo = vehicles.some((x) => x.is_demo);
   const selected = vehicles.find((v) => v.vehicle_id === selectedId) ?? null;
   const driver = selected ? rec.driverByVehicle.get(selected.vehicle_id)?.full_name ?? null : undefined;
+
+  const engine = selected && <EngineControl key={selected.vehicle_id} v={selected} now={now} onCut={() => setCutId(selected.vehicle_id)} />;
+  const toCut = vehicles.find((v) => v.vehicle_id === cutId);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -61,7 +66,7 @@ function LiveFleet() {
         <aside className="flex min-h-0 flex-1 flex-col border-ops-line bg-ops-panel lg:w-80 lg:flex-none lg:border-r">
           {selected && (
             <div className="lg:hidden">
-              <VehicleSheet v={selected} now={now} follow={follow} onFollow={setFollow} onClose={() => select(null)} driver={driver} />
+              <VehicleSheet v={selected} now={now} follow={follow} onFollow={setFollow} onClose={() => select(null)} driver={driver} engine={engine} />
             </div>
           )}
           <div className={`space-y-3 border-b border-ops-line p-4 ${selected ? "hidden lg:block" : ""}`}>
@@ -117,11 +122,14 @@ function LiveFleet() {
           />
           {selected && (
             <div className="absolute right-3 top-3 z-10 hidden lg:block">
-              <VehicleDetail v={selected} now={now} follow={follow} onFollow={setFollow} onClose={() => select(null)} driver={driver} />
+              <VehicleDetail v={selected} now={now} follow={follow} onFollow={setFollow} onClose={() => select(null)} driver={driver} engine={engine} />
             </div>
           )}
         </section>
       </div>
+      {toCut && (
+        <CutEngineSheet key={toCut.vehicle_id} v={toCut} now={now} driver={rec.driverByVehicle.get(toCut.vehicle_id)?.full_name} onClose={() => setCutId(null)} />
+      )}
     </div>
   );
 }

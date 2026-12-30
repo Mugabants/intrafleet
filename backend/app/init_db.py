@@ -21,7 +21,8 @@ COLUMNS = [("vehicles", "tracker_assigned_at", "TIMESTAMPTZ"),
            ("vehicles", "sms_number", "VARCHAR(20)"), ("vehicles", "tracker_sms_status", "VARCHAR(20)"),
            ("vehicles", "tracker_sms_at", "TIMESTAMPTZ"), ("refresh_tokens", "family", "UUID"),
            ("users", "mfa_pending_secret", "VARCHAR(64)"), ("users", "mfa_last_step", "INTEGER"),
-           ("users", "password_by_link", "BOOLEAN NOT NULL DEFAULT FALSE")]
+           ("users", "password_by_link", "BOOLEAN NOT NULL DEFAULT FALSE"),
+           ("vehicles", "engine_cutoff_fitted", "BOOLEAN NOT NULL DEFAULT FALSE")]
 
 
 def column_sql(kind: str, dialect: Dialect) -> str:

@@ -79,6 +79,10 @@ Every vehicle on the map, refreshed every 5 seconds, with a searchable list filt
 its recent trail and shows its road, area, driver, speed and last report. While it is parked, the panel shows the last road
 it drove on. Road and area names cover Zimbabwe only.
 
+Where a relay is fitted, fleet managers and admins can press **Cut off engine** on a parked vehicle's card, and turn it back
+on later. The app asks them to confirm first, refuses while the vehicle is moving, and shows *Cut off* once the tracker has
+answered. See [ENGINE-CUTOFF.md](ENGINE-CUTOFF.md) for fitting and testing it.
+
 With real trackers connected (Traccar), positions are live. In demo mode they are simulated and the page says so.
 
 ## 4. Replay
@@ -223,7 +227,8 @@ that client sees it, with a banner, and anything changed there is logged under t
 ![Admin area: trackers](screenshots/21-admin-trackers.png)
 
 **Trackers** lists every tracker with its IMEI, model, last report and client. Trackers are added here, then assigned to a
-client's vehicle, moved or unassigned. A client never sees a tracker's history from before they got it.
+client's vehicle, moved or unassigned. A client never sees a tracker's history from before they got it. **Engine cut-off**
+marks a vehicle whose relay is fitted, which gives that client the button on the live map.
 
 The third tab, **Admins**, invites and removes other Intrafleet admins. It also shows who has two-step sign-in set up,
 and resets it for someone who lost their phone. **Reset password** emails another admin a link.
@@ -249,6 +254,7 @@ get new recovery codes. Each change takes a code from the app, a recovery code, 
 | See every page and report | ✓ | ✓ | ✓ |
 | Plan and run trips, log refuels, maintenance and expenses | | ✓ | ✓ |
 | Add and edit drivers, assign drivers to vehicles | | ✓ | ✓ |
+| Cut off a parked vehicle's engine and turn it back on, where fitted | | ✓ | ✓ |
 | Add or remove vehicles; set speed limits, zones and alert emails | | | ✓ |
 | Invite people, change roles, reset passwords, remove people | | | ✓ |
 

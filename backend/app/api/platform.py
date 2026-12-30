@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import Principal, audit, platform_admin
+from app.api.engine import refuse_while_cut
 from app.api.password_reset import send_link_from_admin
 from app.api.records import REGISTRATION_TAKEN, add_vehicle
 from app.api.team import INVITE_DAYS
@@ -135,7 +136,8 @@ def _tracker_row(d: dict, held: tuple[Vehicle, Organization] | None) -> dict:
     return {"device_id": d["id"], "imei": d.get("uniqueId"), "name": d.get("name"), "model": d.get("model"),
             "last_update": d.get("lastUpdate"), "status": d.get("status"),
             "client": {"id": str(o.id), "name": o.name} if o else None,
-            "vehicle": {"id": str(v.id), "registration": v.registration} if v else None}
+            "vehicle": {"id": str(v.id), "registration": v.registration} if v else None,
+            "engine_cutoff": bool(v and v.engine_cutoff_fitted)}
 
 
 @router.get("/trackers")
@@ -190,7 +192,8 @@ def _free(db: Session, device_id: int) -> Vehicle | None:
     """Take the tracker off whichever vehicle has it (the vehicle stays, with its records). Returns that vehicle."""
     old = db.scalar(select(Vehicle).where(Vehicle.traccar_device_id == device_id))
     if old is not None:
-        old.traccar_device_id, old.tracker_assigned_at = None, None
+        refuse_while_cut(db, old)
+        old.traccar_device_id, old.tracker_assigned_at, old.engine_cutoff_fitted = None, None, False
         db.flush()
     return old
 
@@ -248,6 +251,26 @@ def unassign_tracker(device_id: int, p: Principal = Depends(platform_admin), db:
         audit(db, p, "tracker_unassign", "device", str(device_id), {"vehicle_id": str(old.id)})
     db.commit()
     return {"device_id": device_id, "client": None, "vehicle": None}
+
+
+class EngineCutoffIn(BaseModel):
+    fitted: bool
+
+
+@router.put("/trackers/{device_id}/engine-cutoff")
+def set_engine_cutoff(device_id: int, body: EngineCutoffIn, p: Principal = Depends(platform_admin),
+                      db: Session = Depends(get_db)):
+    """Whether this tracker has a tested relay on the vehicle's engine. Only then can the client cut it off."""
+    v = db.scalar(select(Vehicle).where(Vehicle.traccar_device_id == device_id, Vehicle.deleted_at.is_(None)))
+    if v is None:
+        raise HTTPException(409, "Assign this tracker to a vehicle first")
+    if not body.fitted:
+        refuse_while_cut(db, v)
+    v.engine_cutoff_fitted = body.fitted
+    audit(db, p, "engine_cutoff_fitted" if body.fitted else "engine_cutoff_removed", "vehicle", str(v.id),
+          {"device_id": device_id})
+    db.commit()
+    return {"device_id": device_id, "engine_cutoff": v.engine_cutoff_fitted}
 
 
 # ---------- Intrafleet admins ----------

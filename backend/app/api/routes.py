@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.analytics import engine as an
 from app.api.deps import Principal, audit, get_principal, tenant
+from app.api.engine import engine_view, refuse_while_cut, settle
 from app.api.records import _bump_odometer, add_vehicle, check_fuel_refs, close_assignment, to_utc
 from app.core.security import create_access_token, hash_password, hash_refresh, login_throttle, verify_password
 from app.core.sessions import end_all_sessions, end_copied_session, family_of, start_session, use_token
@@ -339,10 +340,11 @@ def deactivate_vehicle(vehicle_id: uuid.UUID, p: Principal = Depends(tenant(Role
     v = db.scalar(select(Vehicle).where(Vehicle.id == vehicle_id, Vehicle.organization_id == p.org_id))
     if v is None:  # 404 (not 403) for other tenants' ids: no existence leak
         raise HTTPException(404, "Vehicle not found")
+    refuse_while_cut(db, v)
     close_assignment(db, v)  # the driver is free for another vehicle
     freed = v.traccar_device_id  # and the tracker goes back to Intrafleet's unassigned list
     v.deleted_at, v.status = datetime.now(timezone.utc), "inactive"
-    v.traccar_device_id, v.tracker_assigned_at = None, None
+    v.traccar_device_id, v.tracker_assigned_at, v.engine_cutoff_fitted = None, None, False
     audit(db, p, "vehicle_deactivate", "vehicle", str(v.id), {"freed_device": freed} if freed else None)
     db.commit()
 
@@ -401,6 +403,7 @@ async def fleet_live(p: Principal = Depends(tenant()), db: Session = Depends(get
         slow = [x for x in positions.values() if needs_travel_check(x)]
         travelled = dict(zip([x.device_id for x in slow],
                              await asyncio.gather(*(_recent_travel(client, x, since[x.device_id]) for x in slow))))
+        await settle(db, client, vehicles)
     except TraccarError as e:
         raise HTTPException(502, str(e))
     finally:
@@ -431,6 +434,7 @@ async def fleet_live(p: Principal = Depends(tenant()), db: Session = Depends(get
             "ignition": pos.ignition if pos else None,  # None = not reported by device
             "battery_level": pos.battery_level if pos else None,
             "last_fix": pos.fix_time.isoformat() if pos and pos.fix_time else None,
+            "engine": engine_view(db, v),  # None = no relay fitted
             "is_demo": False,
         })
     return out

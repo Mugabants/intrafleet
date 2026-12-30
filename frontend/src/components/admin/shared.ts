@@ -10,6 +10,8 @@ export type Tracker = {
   status: string | null;
   client: { id: string; name: string } | null;
   vehicle: { id: string; registration: string } | null;
+  /** a tested relay lets the client cut off this vehicle's engine */
+  engine_cutoff: boolean;
 };
 export type ClientVehicle = { id: string; registration: string; name: string | null; traccar_device_id: number | null };
 

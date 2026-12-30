@@ -73,6 +73,7 @@ backend/
     api/             the HTTP routes, one file per area
     traccar/         talking to Traccar, and turning its data into our own shape
     alerts/          speeding, zone and town rules, the job that runs them, email, tracker texts
+    engine/          when an engine may be cut off, and what the tracker's answer means
     usage/           distance, driving time, top speed, and splitting a day into drives
     roads/           which road a position is on, and the last road driven
     places/          which town or district a position is in
@@ -167,13 +168,13 @@ A change here can affect almost everything, so run all the tests after touching 
 
 | Module | Imported by | Why it matters |
 | --- | --- | --- |
-| `models` | 19 modules | Every table |
-| `db` | 15 | The session each route and job uses |
-| `core.config` | 12 | Settings from `.env` |
-| `traccar.normalise` | 11 | `NormPosition`, the one shape for a GPS reading |
-| `api.deps` | 10 | Permissions and the audit log |
+| `models` | 20 modules | Every table |
+| `db` | 16 | The session each route and job uses |
+| `core.config` | 13 | Settings from `.env` |
+| `traccar.normalise` | 13 | `NormPosition`, the one shape for a GPS reading |
+| `api.deps` | 11 | Permissions and the audit log |
 | `core.security` | 9 | Passwords, access tokens and the limits on wrong passwords |
-| `traccar.client` | 8 | The only route to Traccar |
+| `traccar.client` | 9 | The only route to Traccar |
 
 ### Exact dependencies, module by module
 
@@ -187,16 +188,17 @@ Only imports within the app. *Italic* means imported inside a function, when it 
 | `core.sessions` | `core.config`, `core.security`, `models` |
 | `core.two_step`, `core.password_reset` | `core.security`, `models` |
 | `api.deps` | `core.security`, `db`, `models` |
-| `api.routes` | `api.deps`, `api.records`, `analytics.engine`, `core.*`, `db`, `invite_mail`, `models`, `places.lookup`, `roads.last_road`, `roads.lookup`, `roads.runner`, `traccar.*`, *`demo`* |
+| `api.routes` | `api.deps`, `api.engine`, `api.records`, `analytics.engine`, `core.*`, `db`, `invite_mail`, `models`, `places.lookup`, `roads.last_road`, `roads.lookup`, `roads.runner`, `traccar.*`, *`demo`* |
 | `api.two_step` | `api.deps`, `api.routes`, `core.config`, `core.security`, `core.sessions`, `core.two_step`, `db`, `invite_mail`, `models` |
 | `api.password_reset` | `api.deps`, `api.routes`, `core.password_reset`, `core.security`, `core.sessions`, `core.two_step`, `db`, `invite_mail`, `models` |
 | `api.records` | `api.deps`, `core.text`, `db`, `models`, *`api.routes`*, *`alerts.tracker_sms`* |
 | `api.trips` | `api.deps`, `api.records`, `core.text`, `db`, `models` |
 | `api.zones` | `api.deps`, `api.records`, `core.text`, `db`, `models`, *`api.routes`*, *`alerts.tracker_sms`*, *`traccar.client`* |
 | `api.alerts` | `api.deps`, `db`, `models` |
+| `api.engine` | `api.deps`, `api.records`, `core.config`, `db`, `engine.rules`, `models`, `traccar.*` |
 | `api.usage` | `api.deps`, `core.config`, `db`, `models`, `traccar.*`, `usage.runner`, `usage.saved`, `usage.tracks` |
 | `api.team` | `api.deps`, `core.password_reset`, `core.security`, `core.sessions`, `db`, `invite_mail`, `models`, *`api.routes`*, *`api.password_reset`* |
-| `api.platform` | `api.deps`, `api.password_reset`, `api.records`, `api.team`, `core.security`, `core.sessions`, `core.text`, `core.two_step`, `db`, `invite_mail`, `models`, `traccar.client` |
+| `api.platform` | `api.deps`, `api.engine`, `api.password_reset`, `api.records`, `api.team`, `core.security`, `core.sessions`, `core.text`, `core.two_step`, `db`, `invite_mail`, `models`, `traccar.client` |
 | `alerts.runner` | `alerts.mailer`, `alerts.speeding`, `alerts.zone_runner`, `core.config`, `models`, `traccar.*`, *`db`* |
 | `alerts.zone_runner` | `alerts.geofence`, `alerts.towns`, `core.config`, `models`, `places.lookup`, `roads.lookup`, `traccar.*` |
 | `alerts.speeding`, `alerts.geofence` | `traccar.normalise` |
@@ -245,6 +247,7 @@ Every path starts with `/api/v1`. With the backend running on your PC, http://lo
 | [api/trips.py](../backend/app/api/trips.py) | Plan, start, finish and cancel trips | fleet manager |
 | [api/zones.py](../backend/app/api/zones.py) | Zones, which vehicle has which, sending text-alert settings to a tracker | company admin |
 | [api/alerts.py](../backend/app/api/alerts.py) | List, count, mark as seen | everyone in the client |
+| [api/engine.py](../backend/app/api/engine.py) | Cut off a parked vehicle's engine and turn it back on. The rules are in [engine/rules.py](../backend/app/engine/rules.py), see [ENGINE-CUTOFF.md](ENGINE-CUTOFF.md) | fleet manager |
 | [api/usage.py](../backend/app/api/usage.py) | Distance and speed over a period, and a day's path to replay | read only |
 | [api/team.py](../backend/app/api/team.py) | Staff and invitations. Opening and accepting an invitation needs no sign-in | company admin |
 | [api/platform.py](../backend/app/api/platform.py) | `/platform/*`: clients, trackers, Intrafleet admins, "View as client" | Intrafleet admin |
@@ -342,6 +345,7 @@ erDiagram
     vehicles ||--o{ alerts : raises
     vehicles ||--o{ vehicle_days : "distance per day"
     vehicles ||--o| vehicle_roads : "last road"
+    vehicles ||--o{ engine_commands : "cut off, back on"
     vehicles ||--o{ trips : makes
     vehicles ||--o{ fuel_transactions : logs
     vehicles ||--o{ maintenance_records : logs
@@ -352,6 +356,7 @@ erDiagram
 | --- | --- | --- |
 | Accounts | `organizations`, `users`, `memberships`, `refresh_tokens`, `recovery_codes`, `email_codes`, `password_resets`, `invitations`, `platform_invitations` | `api.routes`, `api.two_step`, `api.password_reset`, `api.team`, `api.platform` |
 | Fleet | `vehicles`, `drivers`, `driver_assignments`, `zones`, `vehicle_zones` | `api.records`, `api.zones`, `api.platform` |
+| Engine cut-off | `engine_commands` | `api.engine` |
 | Typed-in records | `trips`, `fuel_transactions`, `maintenance_records`, `expenses` | `api.trips`, `api.records`, `api.routes` |
 | Worked out from GPS | `alerts`, `vehicle_days`, `vehicle_roads` | the background jobs (`api.alerts` marks alerts as seen) |
 | Job bookmarks | `speed_watch`, `zone_watch`, `town_watch`, `usage_watch` | the background jobs. Routes clear some of them when a limit, zone or vehicle changes |
@@ -481,6 +486,9 @@ sequenceDiagram
     opt slow vehicles only
         A->>T: the last minute of positions
     end
+    opt an engine command is waiting for its answer
+        A->>T: the tracker's replies
+    end
     A->>D: saved last roads
     A->>A: work out status, road and area
     A-->>B: one entry per tracked vehicle
@@ -541,7 +549,7 @@ Breaking one of these causes a security hole or wrong figures, often without an 
 | Change when an alert fires | The rule in `alerts/speeding.py`, `geofence.py` or `towns.py` |
 | Change what an alert says | `_describe` in `alerts/runner.py` or `alerts/zone_runner.py` for the email, `alertHeadline` in `lib/alerts.ts` for the screen |
 | Add a kind of alert | A rule, a call to it from a runner, then `lib/alerts.ts`, `Notifications.tsx` and the Alerts page |
-| Change what counts as moving | The constants at the top of `traccar/normalise.py`. This affects live status **and** distance |
+| Change what counts as moving | The constants at the top of `traccar/normalise.py`. This affects live status, distance **and** when an engine may be cut off |
 | Change how distance is worked out | `usage/tracks.py`. Only the last 7 days or so are recalculated; older days keep their figures |
 | Add a page | A folder in `app/dashboard/`, plus a tab in `SECTIONS` (`sections.tsx`), or `nav` in `AppShell.tsx` and `ALONE` in `sections.tsx` for its own sidebar entry |
 | Update road or town names | `scripts/build_roads.py` or `scripts/build_places.py`, see [DEPLOY.md](DEPLOY.md#road-and-town-names) |
@@ -598,6 +606,7 @@ email. The frontend has type checking and a test of its security headers; the pa
 | Request limits and start-up checks | `test_request_limits.py`, `test_production_settings.py` |
 | Alerts | `test_speeding.py`, `test_geofence.py`, `test_towns.py`, `test_speed_runner.py`, `test_zone_runner.py` |
 | Distance and replay | `test_tracks.py`, `test_usage.py` |
+| Engine cut-off | `test_engine_rules.py`, `test_engine_cutoff.py` |
 | Roads and places | `test_roads.py`, `test_last_road.py`, `test_places.py` |
 | The schema | `test_init_db.py` |
 
@@ -610,7 +619,7 @@ Things that could mislead someone reading the code.
 - **Most of `analytics/engine.py` is unused.** Only `average_speed_kmh` is called by the app. The driver score, fuel
   anomaly and other formulas are tested but not connected to anything, and `api/routes.py` imports the module without
   using it.
-- **Unused Traccar code.** The client's `trips`, `stops`, `summary` and `events`, and `normalise_trip` and
+- **Unused Traccar code.** The client's `trips`, `stops` and `summary`, and `normalise_trip` and
   `normalise_stop`, aren't called by the app. A comment in the client mentions a `relay.py` that doesn't exist.
 - **Unused columns.** `fuel_transactions.receipt_path` and `alerts.assigned_user_id` are never used.
   `alerts.dedupe_key` is written but never checked; the bookmark tables are what prevent repeats.

@@ -126,11 +126,54 @@ function AssignSheet({ tracker, onClose }: { tracker: Tracker; onClose: () => vo
   );
 }
 
+function EngineCutoffSheet({ tracker, onClose }: { tracker: Tracker; onClose: () => void }) {
+  const on = tracker.engine_cutoff;
+  const [sure, setSure] = useState(false);
+  const save = useAdminWrite(
+    (fitted: boolean) => api(`/platform/trackers/${tracker.device_id}/engine-cutoff`, { method: "PUT", body: JSON.stringify({ fitted }) }),
+    onClose,
+  );
+  return (
+    <Sheet
+      open
+      title={`Engine cut-off on ${tracker.vehicle?.registration}`}
+      sub={
+        on
+          ? `Fleet managers and admins at ${tracker.client?.name} can cut off this vehicle's engine from the live map.`
+          : `Turn this on once a relay is fitted. Fleet managers and admins at ${tracker.client?.name} can then cut off the engine from the live map.`
+      }
+      onClose={onClose}
+      onSubmit={() => save.mutate(!on)}
+      submitLabel={on ? "Turn off" : "Turn on"}
+      busy={save.isPending}
+      error={save.error?.message}
+    >
+      {!on && (
+        <>
+          <ul className="list-disc space-y-1.5 pl-5 text-[13px] text-ops-ink2 sm:col-span-2">
+            <li>The relay is on the tracker&apos;s digital output 1 and was fitted by an auto electrician.</li>
+            <li>It is wired so the vehicle still starts if the tracker loses power.</li>
+            <li>It cuts the starter circuit, which only stops the next start. This is safer than cutting the fuel pump or ignition.</li>
+            <li>The vehicle&apos;s owner has agreed to it in writing.</li>
+          </ul>
+          <label className="flex cursor-pointer items-start gap-2.5 text-[13px] font-semibold text-ops-ink sm:col-span-2">
+            <input type="checkbox" required checked={sure} onChange={(e) => setSure(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-ops-blue" />
+            All of this is true for {tracker.vehicle?.registration}
+          </label>
+          <p className="text-[12.5px] text-ops-muted sm:col-span-2">Next, test it from the live map with the vehicle parked: cut it off, try to start it, then turn it back on.</p>
+        </>
+      )}
+      {on && <p className="text-[13px] text-ops-ink2 sm:col-span-2">The button disappears from their live map. The relay itself stays in the vehicle.</p>}
+    </Sheet>
+  );
+}
+
 export default function TrackersTab() {
   const now = useNow(30_000);
   const trackers = useQuery({ queryKey: ["platform", "trackers"], queryFn: () => api<Tracker[]>("/platform/trackers"), refetchInterval: 30_000 });
   const [adding, setAdding] = useState(false);
   const [assigning, setAssigning] = useState<Tracker | null>(null);
+  const [engine, setEngine] = useState<Tracker | null>(null);
   const unassign = useAdminWrite((id: number) => api(`/platform/trackers/${id}/unassign`, { method: "POST" }));
   const rows = [...(trackers.data ?? [])].sort((a, b) => Number(a.client !== null) - Number(b.client !== null));
   const free = rows.filter((t) => !t.client).length;
@@ -149,7 +192,7 @@ export default function TrackersTab() {
         ) : rows.length === 0 ? (
           <Empty>No trackers yet. Add one with its IMEI.</Empty>
         ) : (
-          <Table head={["IMEI", "Model", "Last report", "Client", ""]} minWidth={720}>
+          <Table head={["IMEI", "Model", "Last report", "Client", ""]} minWidth={820}>
             {rows.map((t) => (
               <tr key={t.device_id}>
                 <Td className="font-mono text-[12.5px] text-ops-ink">{t.imei ?? t.device_id}</Td>
@@ -160,12 +203,18 @@ export default function TrackersTab() {
                     <span>
                       <span className="font-semibold text-ops-ink">{t.client.name}</span>
                       <span className="text-ops-muted"> · {t.vehicle?.registration}</span>
+                      {t.engine_cutoff && (
+                        <span className="ml-2">
+                          <Pill tone="info">Engine cut-off</Pill>
+                        </span>
+                      )}
                     </span>
                   ) : (
                     <Pill tone="watch">Unassigned</Pill>
                   )}
                 </Td>
                 <Td className="text-right">
+                  {t.client && <RowButton onClick={() => setEngine(t)}>Engine cut-off</RowButton>}
                   <RowButton onClick={() => setAssigning(t)}>{t.client ? "Move" : "Assign"}</RowButton>
                   {t.client && (
                     <RowButton tone="coral" disabled={unassign.isPending} onClick={() => unassign.mutate(t.device_id)}>
@@ -179,6 +228,7 @@ export default function TrackersTab() {
         )}
       </Panel>
       {adding && <AddTrackerSheet onClose={() => setAdding(false)} />}
+      {engine && <EngineCutoffSheet key={engine.device_id} tracker={engine} onClose={() => setEngine(null)} />}
       {assigning && <AssignSheet key={assigning.device_id} tracker={assigning} onClose={() => setAssigning(null)} />}
     </>
   );

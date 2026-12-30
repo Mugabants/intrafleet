@@ -7,6 +7,7 @@ Multi-tenant fleet management built on top of [Traccar](https://www.traccar.org/
 ## Features
 
 - **Live fleet map**: MapLibre map that polls the API and moves markers smoothly between GPS fixes. It also has trails, follow mode, a status filter and search. Clicking a vehicle shows its road and area, or the last road it drove on while it is parked (Zimbabwe only).
+- **Engine cut-off**: fleet managers and admins can stop a parked vehicle from starting, through a relay on its tracker ([how it works](docs/ENGINE-CUTOFF.md)).
 - **Distance & speed**: distance, max speed and average speed per vehicle and driver for today, 1 or 2 weeks, a month, all time or chosen dates. Worked out from the recorded positions (`backend/app/usage/`), a day at a time, and credited to whoever was assigned to the vehicle.
 - **Replay**: opens on a vehicle's last drive and plays its recorded path on the map; any earlier day can be picked.
 - **Alerts**: speeding, leaving or returning to a zone, and each town entered while outside every zone. Shown in the app and emailed.
