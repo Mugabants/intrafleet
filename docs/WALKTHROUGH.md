@@ -1,6 +1,6 @@
 # Intrafleet walkthrough
 
-A tour of the operations console, page by page. The screenshots were taken on 28 December 2026 from a separate demo copy
+A tour of the operations console, page by page. The screenshots were taken on 30 December 2026 from a separate demo copy
 of the app ("Demo Co (demo data)"): 8 vehicles and 6 drivers around Harare, about 12 weeks of trips, a month of refuels
 and a service history. Everything in them is fictional: people, vehicles, trackers and drives.
 
@@ -82,6 +82,8 @@ it drove on. Road and area names cover Zimbabwe only.
 Where a relay is fitted, fleet managers and admins can press **Cut off engine** on a parked vehicle's card, and turn it back
 on later. The app asks them to confirm first, refuses while the vehicle is moving, and shows *Cut off* once the tracker has
 answered. See [ENGINE-CUTOFF.md](ENGINE-CUTOFF.md) for fitting and testing it.
+
+![Confirming an engine cut-off](screenshots/23-cut-off-engine.png)
 
 With real trackers connected (Traccar), positions are live. In demo mode they are simulated and the page says so.
 
@@ -229,6 +231,8 @@ that client sees it, with a banner, and anything changed there is logged under t
 **Trackers** lists every tracker with its IMEI, model, last report and client. Trackers are added here, then assigned to a
 client's vehicle, moved or unassigned. A client never sees a tracker's history from before they got it. **Engine cut-off**
 marks a vehicle whose relay is fitted, which gives that client the button on the live map.
+
+![Marking a vehicle whose relay is fitted](screenshots/24-relay-fitted.png)
 
 The third tab, **Admins**, invites and removes other Intrafleet admins. It also shows who has two-step sign-in set up,
 and resets it for someone who lost their phone. **Reset password** emails another admin a link.
