@@ -227,7 +227,7 @@ top of the file stops the backend from starting.
 | [core/security.py](../backend/app/core/security.py) | Argon2 password hashing, signed access tokens, and limits on wrong passwords (kept in memory): 5 in 5 minutes for one account from one address, 30 in 5 minutes from one address, 20 in 15 minutes for one account from everywhere |
 | [core/sessions.py](../backend/app/core/sessions.py) | Signed-in browsers: starting a session, renewing it, ending it when a copied token comes back or the password changes |
 | [core/two_step.py](../backend/app/core/two_step.py) | Two-step sign-in for Intrafleet admins: authenticator-app codes, emailed codes and recovery codes, each usable once |
-| [core/password_reset.py](../backend/app/core/password_reset.py) | One-time links for choosing a new password: 1 hour when asked for at sign-in, 24 hours from an admin |
+| [core/password_reset.py](../backend/app/core/password_reset.py) | One-time links for choosing a new password: 1 hour when asked for at sign-in, 4 hours from an admin |
 | [core/limits.py](../backend/app/core/limits.py) | Refuses requests over 1 MB, and keeps sent values out of error answers |
 | [core/text.py](../backend/app/core/text.py) | Shared input types such as `Registration`, `Money` and `OdometerKm`, with the largest values the database can hold |
 | [core/units.py](../backend/app/core/units.py) | Traccar's knots and metres to km/h and km |

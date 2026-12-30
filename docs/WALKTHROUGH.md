@@ -201,7 +201,7 @@ Cancel actions as the summary.
 Company admins see who has access and what they can do, change roles and remove people (removal ends their
 access at once). Admins can't demote or remove themselves.
 
-**Reset password** emails someone a one-time link to choose a new password, which works for 24 hours. The admin can also
+**Reset password** emails someone a one-time link to choose a new password, which works for 4 hours. The admin can also
 copy the link and send it by WhatsApp, unless that person also belongs to another company. Their old password works until
 they use the link.
 

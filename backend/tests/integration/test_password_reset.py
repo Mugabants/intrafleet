@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import select, update
 
-from app.core import two_step
+from app.core import password_reset, two_step
 from app.core.security import create_access_token, hash_password
 from app.models import AuditLog, Membership, Organization, PasswordReset, Role, User
 
@@ -170,10 +170,33 @@ def test_a_company_admin_sends_a_link_to_a_member(site, mail, org):
     assert r.status_code == 201, r.text
     body = r.json()
     assert (body["email"], body["email_status"]) == ("driver@x.io", "sent")
-    assert mail[0][0] == "driver@x.io" and "24 hours" in mail[0][2] and token_in(mail[0]) == body["token"]
+    assert mail[0][0] == "driver@x.io" and re.search(r"\b4 hours\b", mail[0][2]) and token_in(mail[0]) == body["token"]
     assert site.sign_in(site.browser(), email="driver@x.io").status_code == 200  # nothing changes until it's used
     assert use(site.browser(), body["token"]).status_code == 204
     assert site.sign_in(site.browser(), NEW, "driver@x.io").status_code == 200
+
+
+def test_admin_link_expires_at_four_hours(site, mail, org, monkeypatch):
+    now = datetime.now(timezone.utc)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.astimezone(tz)
+
+    monkeypatch.setattr(password_reset, "datetime", Clock)
+    uid = add_user(site, "driver@x.io", org)
+    body = reset_member(site, uid, as_user(site.user_id, org, "company_admin")).json()
+    expiry = now + timedelta(hours=4)
+    assert datetime.fromisoformat(body["expires_at"]) == expiry
+    token = body["token"]
+    client = site.browser()
+    url = f"{API}/auth/reset-password/{token}"
+    now = expiry - timedelta(seconds=1)
+    assert client.get(url).status_code == 200
+    now = expiry
+    assert client.get(url).status_code == 404
+    assert use(client, token).status_code == 404
 
 
 def test_who_may_send_a_link(site, mail, org):
@@ -231,6 +254,7 @@ def test_an_intrafleet_admin_emails_a_link_to_another_but_never_sees_it(site, ma
     h, c = as_user(ops, None, "super_admin"), site.browser()
     r = c.post(f"{API}/platform/admins/{two}/reset-password", headers=h)
     assert r.status_code == 201 and r.json()["token"] is None and token_in(mail[0]) not in r.text
+    assert re.search(r"\b4 hours\b", mail[0][2])
     assert c.post(f"{API}/platform/admins/{ops}/reset-password", headers=h).status_code == 409
     assert c.post(f"{API}/platform/admins/{site.user_id}/reset-password", headers=h).status_code == 404
     client_admin = as_user(site.user_id, org, "company_admin")

@@ -17,9 +17,9 @@ export function ResetPasswordSheet({ path, name, email, onClose }: { path: strin
         <div className="space-y-3 sm:col-span-2">
           <p role="status" className={`text-[13px] ${emailed ? "text-ops-ink2" : "text-ops-amber"}`}>
             {emailed
-              ? `We emailed the link to ${sent.email}. It works once, for 24 hours.${sent.token ? " If it doesn't arrive, ask them to check spam, or send it yourself." : ""}`
+              ? `We emailed the link to ${sent.email}. It works once, for 4 hours.${sent.token ? " If it doesn't arrive, ask them to check spam, or send it yourself." : ""}`
               : sent.token
-                ? `We couldn't email ${sent.email}. Send them this link yourself, by WhatsApp or SMS. It works once, for 24 hours.`
+                ? `We couldn't email ${sent.email}. Send them this link yourself, by WhatsApp or SMS. It works once, for 4 hours.`
                 : `We couldn't email ${sent.email}, and for security the link can't be shown here. Try again in a few minutes.`}
           </p>
           {sent.token && (
