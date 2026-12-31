@@ -20,6 +20,7 @@ from app.api.usage import router as usage_router
 from app.alerts.runner import run_forever
 from app.core.config import get_settings
 from app.core.limits import BodyLimit, refused_form
+from app.engine.runner import run_forever as run_engine_forever
 from app.roads.runner import run_forever as run_roads_forever
 from app.usage.runner import run_forever as run_usage_forever
 
@@ -30,10 +31,11 @@ settings.assert_production_safe()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Runs the background speed check, daily distance figures and last roads while the backend is up (not in demo mode, not
-    when ALERTS_ENABLED=false)."""
+    """Runs the background speed check, daily distance figures, last roads and repeated engine commands while the backend
+    is up (not in demo mode, not when ALERTS_ENABLED=false)."""
     s = get_settings()
-    jobs = (run_forever, run_usage_forever, run_roads_forever) if s.alerts_enabled and not s.demo_mode else ()
+    jobs = ((run_forever, run_usage_forever, run_roads_forever, run_engine_forever)
+            if s.alerts_enabled and not s.demo_mode else ())
     tasks = [asyncio.create_task(job()) for job in jobs]
     yield
     for task in tasks:

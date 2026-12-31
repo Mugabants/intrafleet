@@ -73,7 +73,7 @@ backend/
     api/             the HTTP routes, one file per area
     traccar/         talking to Traccar, and turning its data into our own shape
     alerts/          speeding, zone and town rules, the job that runs them, email, tracker texts
-    engine/          when an engine may be cut off, and what the tracker's answer means
+    engine/          when an engine may be cut off, what the tracker's answer means, repeating unanswered commands
     usage/           distance, driving time, top speed, and splitting a day into drives
     roads/           which road a position is on, and the last road driven
     places/          which town or district a position is in
@@ -115,6 +115,7 @@ flowchart TD
         ar["alerts.runner + alerts.zone_runner"]
         ur[usage.runner]
         rr[roads.runner]
+        er[engine.runner]
     end
     subgraph pure ["Rules: pure logic, no database or network"]
         sp["alerts.speeding, geofence, towns"]
@@ -133,6 +134,7 @@ flowchart TD
     main --> ar
     main --> ur
     main --> rr
+    main --> er
     api --> ur
     api --> rr
     api --> tk
@@ -140,6 +142,7 @@ flowchart TD
     api --> tc
     api --> md
     rr --> ur
+    er --> api
     rr --> lr
     ar --> sp
     ar --> lk
@@ -149,9 +152,11 @@ flowchart TD
     ar --> tc
     ur --> tc
     rr --> tc
+    er --> tc
     ar --> md
     ur --> md
     rr --> md
+    er --> md
     sp --> tn
     tk --> tn
     lr --> tn
@@ -160,7 +165,7 @@ flowchart TD
     md --> co
 ```
 
-The three jobs also use `traccar.normalise` directly; those arrows are left out to keep the picture readable.
+The first three jobs also use `traccar.normalise` directly; those arrows are left out to keep the picture readable.
 
 ### Modules most others depend on
 
@@ -182,7 +187,7 @@ Only imports within the app. *Italic* means imported inside a function, when it 
 
 | Module | Depends on |
 | --- | --- |
-| `main` | every `api` router, `alerts.runner`, `usage.runner`, `roads.runner`, `core.config`, `core.limits` |
+| `main` | every `api` router, `alerts.runner`, `usage.runner`, `roads.runner`, `engine.runner`, `core.config`, `core.limits` |
 | `init_db` | `db`, `models` |
 | `db`, `core.security` | `core.config` |
 | `core.sessions` | `core.config`, `core.security`, `models` |
@@ -208,6 +213,7 @@ Only imports within the app. *Italic* means imported inside a function, when it 
 | `usage.runner` | `models`, `traccar.*`, `usage.tracks`, *`db`* |
 | `usage.tracks` | `analytics.engine`, `traccar.normalise` |
 | `roads.runner` | `models`, `roads.last_road`, `roads.lookup`, `traccar.*`, `usage.runner`, *`db`* |
+| `engine.runner` | `api.engine`, `api.records`, `engine.rules`, `models`, `traccar.*`, *`db`* |
 | `roads.last_road` | `roads.lookup`, `traccar.normalise`, `usage.tracks` |
 | `traccar.client` | `core.config` |
 | `traccar.normalise` | `core.units` |
@@ -299,16 +305,17 @@ up a name sends no vehicle's location to anyone. They cover Zimbabwe only and ar
 
 ## 5. Background jobs
 
-[main.py](../backend/app/main.py) starts three loops with the backend. None run when `DEMO_MODE=true` or
-`ALERTS_ENABLED=false` (despite its name, that setting stops all three).
+[main.py](../backend/app/main.py) starts four loops with the backend. None run when `DEMO_MODE=true` or
+`ALERTS_ENABLED=false` (despite its name, that setting stops all four).
 
 | Job | Every | Reads | Writes |
 | --- | --- | --- | --- |
 | [alerts/runner.py](../backend/app/alerts/runner.py), which also calls [zone_runner.py](../backend/app/alerts/zone_runner.py) | 30 s | New positions of vehicles with a speed limit or a zone | `alerts`, `speed_watch`, `zone_watch`, `town_watch`; sends emails |
 | [usage/runner.py](../backend/app/usage/runner.py) | 2 min | Today's positions of every tracked vehicle, plus the last 7 days once an hour | `vehicle_days`, `usage_watch` |
 | [roads/runner.py](../backend/app/roads/runner.py) | 1 min | Positions since the vehicle was last on a named road | `vehicle_roads` |
+| [engine/runner.py](../backend/app/engine/runner.py) | 5 s | Engine commands the tracker hasn't answered, its replies, and for a cut-off its latest positions | `engine_commands`; sends the command again |
 
-All three work the same way:
+The first three work the same way:
 
 1. Load the vehicles to check.
 2. Read a saved bookmark (the `*_watch` tables, or `vehicle_roads`) to see how far the last pass got.
@@ -606,7 +613,7 @@ email. The frontend has type checking and a test of its security headers; the pa
 | Request limits and start-up checks | `test_request_limits.py`, `test_production_settings.py` |
 | Alerts | `test_speeding.py`, `test_geofence.py`, `test_towns.py`, `test_speed_runner.py`, `test_zone_runner.py` |
 | Distance and replay | `test_tracks.py`, `test_usage.py` |
-| Engine cut-off | `test_engine_rules.py`, `test_engine_cutoff.py` |
+| Engine cut-off | `test_engine_rules.py`, `test_engine_cutoff.py`, `test_engine_resend.py` |
 | Roads and places | `test_roads.py`, `test_last_road.py`, `test_places.py` |
 | The schema | `test_init_db.py` |
 

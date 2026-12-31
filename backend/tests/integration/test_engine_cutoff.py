@@ -29,6 +29,7 @@ class Tracker:
     def __init__(self):
         self.sent, self.events_, self.error, self.queue_only = [], [], None, False
         self.rows = [self.fix(3), self.fix(70), self.fix(110)]
+        self.seen = now()
 
     @staticmethod
     def fix(ago_s, kmh=0.0, lat=-17.8, dev=DEV):
@@ -41,7 +42,7 @@ class Tracker:
                              "eventTime": (now() - timedelta(seconds=ago_s)).isoformat()})
 
     async def devices(self):
-        return [{"id": DEV, "status": "online", "lastUpdate": now().isoformat()}]
+        return [{"id": DEV, "status": "online", "lastUpdate": self.seen.isoformat()}]
 
     async def positions(self, ids):
         return self.rows[:1]

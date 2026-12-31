@@ -81,7 +81,7 @@ it drove on. Road and area names cover Zimbabwe only.
 
 Where a relay is fitted, fleet managers and admins can press **Cut off engine** on a parked vehicle's card, and turn it back
 on later. The app asks them to confirm first, refuses while the vehicle is moving, and shows *Cut off* once the tracker has
-answered. See [ENGINE-CUTOFF.md](ENGINE-CUTOFF.md) for fitting and testing it.
+answered. If the tracker doesn't answer, the app sends the command again, as long as the vehicle is still parked. See [ENGINE-CUTOFF.md](ENGINE-CUTOFF.md) for fitting and testing it.
 
 ![Confirming an engine cut-off](screenshots/23-cut-off-engine.png)
 

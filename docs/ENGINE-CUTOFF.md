@@ -36,8 +36,13 @@ If step 3 or 4 fails, turn **Engine cut-off** off again for that vehicle, once i
 - The latest GPS reading must be valid, no more than 70 minutes old, and show the vehicle standing still for 2 minutes.
   The ignition reading isn't used, because it can be wrong.
 - The command also tells the tracker not to switch above 10 km/h, in case the vehicle has just driven off.
-- A cut-off is never kept for later: if the tracker isn't connected, nothing is sent. Turning the engine back on is always
-  allowed, and is kept until the tracker connects.
+- If the tracker isn't connected when someone presses **Cut off engine**, nothing is sent. Turning the engine back on is
+  always allowed, and is kept until the tracker connects.
 - The card says *Cut off* only after the tracker confirms. After 2 minutes without an answer it says so.
+- **A command can get lost on the way, so the app sends it again until the tracker answers.** It repeats a cut-off about
+  every 15 seconds for 10 minutes, and checks each time that the vehicle is still parked. If the vehicle has moved, the app
+  stops trying. It repeats *turn back on* for up to 7 days, less often after the first 10 minutes.
+- A newer command always replaces the one being repeated. The app can't see commands sent to the tracker by SMS, so press
+  the button in the app too.
 - Every command is recorded with who sent it, when, and the tracker's answer.
 - While a vehicle is cut off, or may be, it can't be removed and its tracker can't be moved.

@@ -5,8 +5,8 @@ export const API = process.env.NEXT_PUBLIC_API_URL ?? "";
 export type VehicleStatus = "moving" | "idling" | "parked" | "offline" | "unknown" | "inactive";
 
 export type EngineState = "on" | "cutting" | "cut" | "cut_unconfirmed" | "restoring" | "restore_queued" | "restore_unconfirmed";
-/** by/at: the last command. problem: why the newest one was refused, shown for a few minutes. */
-export type EngineInfo = { state: EngineState; by: string | null; at: string | null; problem: string | null };
+/** by/at: the last command. problem: why the newest one was refused or dropped. trying: it's still being repeated. */
+export type EngineInfo = { state: EngineState; by: string | null; at: string | null; problem: string | null; trying: boolean };
 
 export type LiveVehicle = {
   vehicle_id: string;
